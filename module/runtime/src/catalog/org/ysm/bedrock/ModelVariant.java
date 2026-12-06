@@ -17,6 +17,7 @@ final class ModelVariant {
     final int variant;
     File preview;
     JSONObject display;
+    ModelActions.Selection previewForms;
     final File file;
 
     ModelVariant(JSONObject row, File folder) throws Exception {

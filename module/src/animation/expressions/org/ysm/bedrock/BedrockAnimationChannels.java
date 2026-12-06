@@ -22,6 +22,12 @@ final class BedrockAnimationChannels {
         for (Iterator<String> it = clips.keys(); it.hasNext(); ) {
             JSONObject clip = clips.optJSONObject(it.next());
             if (clip == null) continue;
+            // 部分二进制模型以无限时长表示持续姿态，投影为 JSON 时得到 null。
+            // 基岩版省略时长即可按关键帧计算，传入 null 会违反动画文件的数字类型要求。
+            if (clip.has("animation_length") && clip.isNull("animation_length")) {
+                clip.remove("animation_length");
+                changed = true;
+            }
             JSONObject bones = clip.optJSONObject("bones");
             if (bones != null) {
                 for (Iterator<String> names = bones.keys(); names.hasNext(); ) {

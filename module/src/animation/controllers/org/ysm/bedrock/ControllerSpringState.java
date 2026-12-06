@@ -9,6 +9,14 @@ import java.util.Map;
 final class ControllerSpringState {
     private final Map<String, SecondOrder> channels = new HashMap<>();
 
+    void advance(float seconds) {
+        for (SecondOrder channel : channels.values()) channel.update(seconds);
+    }
+
+    void reset() {
+        channels.clear();
+    }
+
     float sample(String name, float input, float frequency, float damping, float response) {
         if (name.isEmpty()) return 0;
         if (!Float.isFinite(input)

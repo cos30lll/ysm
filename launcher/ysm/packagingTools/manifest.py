@@ -154,7 +154,7 @@ def manifest(raw, gameVersion, unified):
                     )
                 replacedLabel = True
             if unified and name == "manifest":
-                pack_into("<I", section, attributes["versionCode"] + 16, 19)
+                pack_into("<I", section, attributes["versionCode"] + 16, 20)
                 setString(section, attributes["versionName"], edited.index(gameVersion))
             if unified and name == "uses-sdk":
                 pack_into("<I", section, attributes["minSdkVersion"] + 16, 26)

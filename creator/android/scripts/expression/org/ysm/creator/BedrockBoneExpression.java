@@ -5,6 +5,7 @@ import com.elfmcys.ysm.expression.frontend.MolangNames;
 import dev.semaweave.ExecutionLimits;
 import dev.semaweave.program.*;
 import java.util.*;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /** 将骨骼采样函数编译为基岩版 pre_animation；其返回值和执行前置语句分别交给资源包生成器。 */
@@ -14,6 +15,16 @@ final class BedrockBoneExpression {
     private final Map<String, List<ProgramNode>> functions = new HashMap<>();
     private final Set<String> blocks = new HashSet<>();
     private final Set<String> inputs = new HashSet<>();
+    private Function<String, String[]> spring;
+    private static final Map<String, String> motionInputs = Map.of(
+            "query:time_stamp", "query.time_stamp",
+            "query:vertical_speed", "query.vertical_speed",
+            "query:yaw_speed", "query.yaw_speed",
+            "ysm:head_pitch", "query.target_x_rotation",
+            "ysm:head_yaw", "query.target_y_rotation",
+            "ysm:input_vertical", "variable.ysm_input_vertical",
+            "ysm:input_horizontal", "variable.ysm_input_horizontal",
+            "ysm:ground_speed2", "query.ground_speed");
     private static final String UNSET = "0.0";
     private static final String EMPTY_RECORD = "t.ysmfn_record";
     private static final String RECORD = "-0.5";
@@ -77,16 +88,27 @@ final class BedrockBoneExpression {
             if (!inputs.contains("query:life_time")) {
                 return new String[] {"", FiniteInputTable.compile(interpreter, inputs)};
             }
-            var code = new StringBuilder();
-            String result = value(roots.get(0), new Scope(List.of()), code);
-            String program = resolveRecords(resolveReads(code + "@result@" + result));
-            int split = program.indexOf("@result@");
-            String statements = program.substring(0, split);
-            result = program.substring(split + 8);
-            return depthCheck
-                    ? new String[] {"t.ysmfn_failed=0;" + statements, "(t.ysmfn_failed ? 0 : " + result + ")"}
-                    : new String[] {statements, result};
+            return inline();
         }
+    }
+
+    String[] motionExpression(Function<String, String[]> spring) {
+        if (Collections.disjoint(inputs, motionInputs.keySet()) && !inputs.contains("ysm:second_order"))
+            return null;
+        this.spring = spring;
+        return inline();
+    }
+
+    private String[] inline() {
+        var code = new StringBuilder();
+        String result = value(roots.get(0), new Scope(List.of()), code);
+        String program = resolveRecords(resolveReads(code + "@result@" + result));
+        int split = program.indexOf("@result@");
+        String statements = program.substring(0, split);
+        result = program.substring(split + 8);
+        return depthCheck
+                ? new String[] {"t.ysmfn_failed=0;" + statements, "(t.ysmfn_failed ? 0 : " + result + ")"}
+                : new String[] {statements, result};
     }
 
     private String fresh() {
@@ -227,9 +249,10 @@ final class BedrockBoneExpression {
 
     private void sequence(List<ProgramNode> body, Scope scope, StringBuilder out) {
         for (var node : body) {
-            out.append("!").append(scope.done).append("?{");
-            statement(node, scope, out);
-            out.append("};");
+            var steps = new StringBuilder();
+            statement(node, scope, steps);
+            if (steps.length() > 0)
+                out.append("!").append(scope.done).append("?{").append(steps).append("};");
         }
     }
 
@@ -254,11 +277,18 @@ final class BedrockBoneExpression {
                 statement(known != 0 ? c.ifTrue() : c.ifFalse(), scope, out);
                 return;
             }
-            out.append(condition).append("?{");
-            statement(c.ifTrue(), scope, out);
-            out.append("}:{");
-            statement(c.ifFalse(), scope, out);
-            out.append("};");
+            var yes = new StringBuilder();
+            var no = new StringBuilder();
+            statement(c.ifTrue(), scope, yes);
+            statement(c.ifFalse(), scope, no);
+            if (yes.length() > 0 || no.length() > 0) {
+                if (yes.length() == 0) out.append("!(").append(condition).append(")?{").append(no);
+                else {
+                    out.append(condition).append("?{").append(yes);
+                    if (no.length() > 0) out.append("}:{").append(no);
+                }
+                out.append("};");
+            }
         } else if (n instanceof ProgramNode.Loop loop) {
             String count = value(loop.count(), scope, out);
             out.append("loop(").append(count).append(",{");
@@ -687,6 +717,11 @@ final class BedrockBoneExpression {
                 return "query.life_time";
             if (s.ref().name().equals("ysm:food_level"))
                 return FiniteInputTable.Dimension.FOOD.field;
+            String input = motionInputs.get(s.ref().name());
+            if (input != null && s.arguments().isEmpty())
+                return input;
+            if (s.ref().name().equals("ysm:second_order") && spring != null)
+                return sampleSpring(s.arguments(), scope, out);
             if (s.ref().name().startsWith("math:"))
                 return math(s.ref().name().substring(5), s.arguments(), scope, out);
         }
@@ -701,6 +736,20 @@ final class BedrockBoneExpression {
             return math(name, m.arguments(), scope, out);
         }
         throw unsupported(n.getClass().getSimpleName());
+    }
+
+    private String sampleSpring(List<ProgramNode> args, Scope scope, StringBuilder out) {
+        if (args.size() != 5 || !(args.get(0) instanceof ProgramNode.StringLiteral name)
+                || name.value().isEmpty() || name.value().contains("'") || name.value().contains("\\"))
+            throw unsupported("second_order requires a literal spring name and four numbers");
+        List<String> values = arguments(args.subList(1, 5), scope, out);
+        String expression = "ysm.second_order('" + name.value() + "'," + String.join(",", values) + ")";
+        String[] instructions = spring.apply(expression);
+        for (int i = 0; i < instructions.length - 1; i++) out.append(instructions[i]);
+        // 后续操作可能再次使用相同名称。先保留本次返回值，再执行后续操作。
+        String result = fresh();
+        out.append(result).append('=').append(instructions[instructions.length - 1]).append(';');
+        return result;
     }
 
     private String choice(

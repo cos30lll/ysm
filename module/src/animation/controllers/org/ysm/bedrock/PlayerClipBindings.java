@@ -153,7 +153,7 @@ final class PlayerClipBindings {
         }
         if (!(value instanceof String)) return value;
         Matcher matcher =
-                authorQuery.matcher(springs.translate(PlayerFoodLevel.lower((String) value)));
+                authorQuery.matcher(springs.translate(PlayerFoodLevel.lower(PlayerItemExpressions.lower((String) value))));
         StringBuffer buffer = new StringBuffer();
         while (matcher.find()) {
             if (matcher.group(1) == null) continue;

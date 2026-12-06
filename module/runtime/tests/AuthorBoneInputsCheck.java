@@ -25,6 +25,7 @@ public final class AuthorBoneInputsCheck {
         return player.getJSONObject("minecraft:client_entity").getJSONObject("description").getJSONObject("scripts");
     }
     public static void main(String[] args)throws Throwable {
+        checkMotionBindings();
         File source=new File(args[0]),root=Files.createTempDirectory("ysm-halo-check-").toFile();
         try {
             String originalPlayer=read(source,PLAYER);
@@ -160,6 +161,50 @@ public final class AuthorBoneInputsCheck {
                 }
         }
         System.out.println("External model "+samples+" equal samples; recursion, typed lists and strings, nested returns, argument evaluation order, shoulders, equipment and time-dependent loops");
+    }
+
+    private static void checkMotionBindings() throws Exception {
+        File root = Files.createTempDirectory("ysm-motion-bindings-").toFile();
+        try {
+            write(root, "functions/sway.molang", "return ysm.second_order('fabric', "
+                    + "ysm.input_vertical * args[0], 2, 0.4, 0) + math.sin(q.time_stamp);");
+            String active = "animation.ysm.player.pre_parallel0";
+            JSONArray good = new JSONArray().put("fn.sway(1)").put(0).put(0);
+            JSONArray broken = new JSONArray().put("fn.sway(2)").put("fn.unknown()").put(0);
+            JSONObject constant = new JSONObject().put("0.000000", new JSONObject()
+                    .put("pre", good).put("post", good));
+            JSONObject bones = new JSONObject().put("cape", new JSONObject().put("rotation", constant))
+                    .put("invalid", new JSONObject().put("rotation", broken))
+                    .put("conditional", new JSONObject().put("rotation",
+                            new JSONArray().put("q.is_sneaking ? fn.sway(3) : 0")));
+            JSONObject clips = new JSONObject().put(active, new JSONObject().put("loop", true).put("bones", bones))
+                    .put("animation.ysm.player.optional", new JSONObject().put("loop", true).put("bones",
+                            new JSONObject().put("optional", new JSONObject().put("rotation", good))));
+            JSONArray pre = new JSONArray();
+            String playing = "v.show_cape";
+            JSONObject scripts = new JSONObject().put("pre_animation", pre)
+                    .put("animate", new JSONArray().put(new JSONObject().put("ysm_pre_parallel0", playing)));
+            JSONObject player = new JSONObject().put("scripts", scripts)
+                    .put("animations", new JSONObject().put("ysm_pre_parallel0", active));
+            JSONObject manifest = new JSONObject().put("metadata", new JSONObject()).put("files", new JSONObject());
+            java.util.Map<String, byte[]> files = new java.util.HashMap<>();
+            try (var source = new com.elfmcys.ysm.format.vfs.Directory(root.toPath())) {
+                BoneFunctionSamples.bind(source, manifest, clips, player, files);
+            }
+            if (pre.length() != 1 || !pre.getString(0).startsWith("((" + playing + ")) ? {")
+                    || !pre.getString(0).contains("variable.ysm_input_vertical")
+                    || !pre.getString(0).contains("query.time_stamp")
+                    || !bones.getJSONObject("cape").toString().contains("variable.ysm_motion_fn_0")
+                    || manifest.getJSONObject("metadata").getJSONArray("ysm_function_issues").length() != 3)
+                throw new AssertionError("Inactive or rejected tracks changed the shared spring plan: " + pre);
+            if (!PlayerSpringBindings.bind(scripts) || !pre.getString(0).contains("q.is_in_ui")
+                    || pre.getString(0).contains(" = variable.ysm_phy_step;"))
+                throw new AssertionError("Spring call did not publish both view states");
+        } finally {
+            try (var files = Files.walk(root.toPath())) {
+                for (var path : files.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(path);
+            }
+        }
     }
 
     private static String colour(String side){

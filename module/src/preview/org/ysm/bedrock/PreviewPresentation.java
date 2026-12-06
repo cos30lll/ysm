@@ -47,6 +47,7 @@ final class PreviewPresentation {
         if (properties != null) {
             data.put("default", properties.optString("preview_animation", "idle"));
             data.put("fixed_rotation", properties.optBoolean("disable_preview_rotation"));
+            data.put("gui_no_lighting", properties.optBoolean("gui_no_lighting"));
             for (String layer : new String[] {"background", "foreground"}) {
                 String image = properties.optString("gui_" + layer);
                 if (!image.isEmpty() && root.hasFile(image))

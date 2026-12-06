@@ -25,6 +25,11 @@ final class PlayerItemExpressions {
             Pattern.compile(
                     "\\bvariable\\.ysm_(has_helmet|has_chest_plate|has_leggings|has_boots|has_elytra|armor_value|skin_is_[a-z0-9_]+|named_(?:mainhand|offhand)_[a-z0-9_]+)\\b");
     private static final String quoted = "'(?:\\\\.|[^'\\\\])*'|\"(?:\\\\.|[^\"\\\\])*\"";
+    private static final Pattern heldItem =
+            Pattern.compile(
+                    quoted
+                            + "|(?<![\\w.])(?i:ctrl\\.hold)\\s*\\(\\s*(['\"])(?i:(mainhand|offhand))\\1"
+                            + "\\s*,\\s*(['\"])([:$a-z0-9_]+)\\3\\s*\\)");
     private static final Pattern backpack =
             Pattern.compile(
                     quoted
@@ -49,6 +54,17 @@ final class PlayerItemExpressions {
 
     static String lower(String expression) {
         String lower = expression.toLowerCase(Locale.ROOT);
+        if (lower.contains("ctrl.hold")) {
+            Matcher calls = heldItem.matcher(expression);
+            StringBuffer out = new StringBuffer();
+            while (calls.find()) {
+                if (calls.group(2) == null) continue;
+                // ctrl.hold 单独比较手中物品，使用或挥动时仍可为真。
+                String predicate = EquipmentAnimations.item(calls.group(2).toLowerCase(Locale.ROOT), calls.group(4));
+                if (predicate != null) calls.appendReplacement(out, Matcher.quoteReplacement("(" + predicate + ")"));
+            }
+            expression = calls.appendTail(out).toString();
+        }
         if (lower.contains("has_sophisticated_backpack")) {
             // The author predicate requires the Sophisticated Backpacks Java mod to be installed.
             Matcher mod = backpack.matcher(expression);

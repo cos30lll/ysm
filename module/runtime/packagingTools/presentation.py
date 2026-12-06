@@ -27,6 +27,7 @@ def addPresentation(pack, folder, author):
         animations=clips,
         default=properties.get("preview_animation", "idle"),
         fixed_rotation=properties.get("disable_preview_rotation", False),
+        gui_no_lighting=properties.get("gui_no_lighting", False),
     )
     with zipfile.ZipFile(pack, "a", compression=zipfile.ZIP_DEFLATED) as archive:
         converted = "animations/ysm_player.animation.json"

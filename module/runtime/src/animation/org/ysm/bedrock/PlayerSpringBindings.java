@@ -14,7 +14,7 @@ final class PlayerSpringBindings {
     // 较早的导入包可能只有共享求解器，也可能每个视角各有一个。
     private static final Pattern playerCallPattern =
             Pattern.compile(
-                    "variable\\.ysm_spring_([0-9]+) = variable\\.ysm_phy_step;|t\\.ysnew=\\(v\\.ysm_s([0-9]+)t\\?\\?-1\\)<0"
+                    "variable\\.ysm_(bone_)?spring_([0-9]+) = variable\\.ysm_phy_step;|t\\.ysnew=\\(v\\.ysm_s([0-9]+)t\\?\\?-1\\)<0"
                             + "|q\\.is_in_ui\\?\\{t\\.ysnew=\\(v\\.ysm_u([0-9]+)t\\?\\?-1\\)<0");
 
     private PlayerSpringBindings() {}
@@ -30,17 +30,24 @@ final class PlayerSpringBindings {
                 StringBuilder updated = new StringBuilder();
                 int end = 0;
                 while (match.find()) {
-                    String id = match.group(1);
+                    boolean bone = match.group(1) != null;
+                    String id = match.group(2);
                     int next = match.end();
                     if (id == null) {
-                        boolean separateViews = match.group(3) != null;
-                        id = separateViews ? match.group(3) : match.group(2);
+                        boolean separateViews = match.group(4) != null;
+                        id = separateViews ? match.group(4) : match.group(3);
                         String previous = separateViews ? playerProgram(id, false) : program(id);
                         // 作者表达式也可能采用旧程序的前缀，只有结构匹配时才替换。
                         if (!expression.startsWith(previous, match.start())) continue;
                         next = match.start() + previous.length();
                     }
                     updated.append(expression, end, match.start()).append(playerProgram(id, true));
+                    if (bone) {
+                        updated.append("v.ysm_bone_spring_").append(id)
+                                .append("=(t.ysnew||!t.ysok)?v.ysm_spring_").append(id)
+                                .append(":(q.is_in_ui?v.ysm_u").append(id).append("x:v.ysm_w")
+                                .append(id).append("x);");
+                    }
                     channels.add(id);
                     end = next;
                     match.region(end, expression.length());

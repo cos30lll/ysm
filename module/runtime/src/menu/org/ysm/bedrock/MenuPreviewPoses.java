@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -31,13 +32,14 @@ final class MenuPreviewPoses {
 
     private static native byte[] renderPng(byte[] directory, byte[] sampledPose);
 
-    static byte[] exportPng(File root) throws Exception {
+    static byte[] exportPng(File root, ModelActions.Selection forms) throws Exception {
         File pose = File.createTempFile("portrait-", ".pose", root);
         try {
-            try (DataOutputStream out =
+            try (Bank bank = new Bank(root, "@default", forms);
+                    DataOutputStream out =
                     new DataOutputStream(
                             new BufferedOutputStream(Files.newOutputStream(pose.toPath())))) {
-                new Bank(root, "@default").write(out, 0);
+                bank.write(out, 0);
             }
             byte[] bytes =
                     renderPng(
@@ -50,19 +52,32 @@ final class MenuPreviewPoses {
         }
     }
 
-    static void request(File root, String argument) {
+    private static String fileKey(String value) {
+        long hash = 0xcbf29ce484222325L;
+        for (byte b : value.getBytes(StandardCharsets.UTF_8))
+            hash = (hash ^ (b & 255)) * 0x100000001b3L;
+        return Long.toHexString(hash);
+    }
+
+    static String formKey(ModelActions.Selection forms) {
+        return forms == null || forms.forms.isEmpty() ? "" : fileKey(forms.revisionSuffix());
+    }
+
+    static void request(ModelVariant model, String argument) {
+        File root = model.preview;
+        ModelActions.Selection forms = model.previewForms;
         if (root == null) return;
         try {
             JSONObject spec = new JSONObject(argument);
             String clip = spec.getString("clip");
             int block = spec.getInt("block");
             if (block < 0 || block > 86400 || clip.length() > 512) return;
-            long hash = 0xcbf29ce484222325L;
-            for (byte b : clip.getBytes(StandardCharsets.UTF_8))
-                hash = (hash ^ (b & 255)) * 0x100000001b3L;
-            String digest = Long.toHexString(hash);
-            File cache = new File(root, ".native-ui-v1");
-            File output = new File(cache, digest + "-" + block + ".pose");
+            String revision = formKey(forms);
+            if (!revision.equals(spec.optString("poseForms"))) return;
+            String digest = fileKey(model.family + "\n" + clip);
+            File cache = new File(root, ".native-ui-v2");
+            String prefix = digest + "-" + block + "-";
+            File output = new File(cache, prefix + revision + ".pose");
             String key = output.getPath();
             synchronized (pending) {
                 if (output.isFile() || !pending.add(key)) return;
@@ -72,13 +87,13 @@ final class MenuPreviewPoses {
                         File temp = null;
                         try {
                             Files.createDirectories(cache.toPath());
-                            String bankKey = root.getAbsolutePath() + "\u0000" + clip;
+                            String bankKey = root.getAbsolutePath() + "\u0000" + digest + "-" + revision;
                             Bank bank = banks.get(bankKey);
                             if (bank == null) {
-                                bank = new Bank(root, clip);
+                                bank = new Bank(root, clip, forms);
                                 banks.put(bankKey, bank);
                                 if (banks.size() > 12)
-                                    banks.remove(banks.keySet().iterator().next());
+                                    banks.remove(banks.keySet().iterator().next()).close();
                             }
                             temp = File.createTempFile("sample-", ".tmp", cache);
                             try (DataOutputStream out =
@@ -92,10 +107,13 @@ final class MenuPreviewPoses {
                                     output.toPath(),
                                     StandardCopyOption.ATOMIC_MOVE,
                                     StandardCopyOption.REPLACE_EXISTING);
-                            if (block >= 4)
-                                Files.deleteIfExists(
-                                        new File(cache, digest + "-" + (block - 3) + ".pose")
-                                                .toPath());
+                            // 换装后旧块可以淘汰，长动画只保留首块及最近的采样。
+                            String expired = digest + "-" + (block - 3) + "-";
+                            File[] stale = cache.listFiles((dir, name) ->
+                                    name.endsWith(".pose") && !name.equals(output.getName())
+                                            && (name.startsWith(prefix) || (block >= 4 && name.startsWith(expired))));
+                            if (stale != null)
+                                for (File file : stale) Files.deleteIfExists(file.toPath());
                         } catch (Exception e) {
                             Log.w(Entry.logTag, "YSM preview pose " + clip, e);
                         } finally {
@@ -110,13 +128,14 @@ final class MenuPreviewPoses {
         }
     }
 
-    private static final class Bank {
+    private static final class Bank implements AutoCloseable {
         final Map<String, float[]> bones = new LinkedHashMap<>();
         final ArrayList<TexturePreviewAnimation> layers = new ArrayList<>();
         final PreviewWorldProps props;
+        final PreviewBoneFunctions functions;
         final float[] sample = new float[9];
 
-        Bank(File root, String clip) throws Exception {
+        Bank(File root, String clip, ModelActions.Selection forms) throws Exception {
             JSONArray skeleton =
                     new JSONObject(
                                     ResourcePackStore.read(
@@ -133,22 +152,37 @@ final class MenuPreviewPoses {
             }
             PreviewPresentation data = PreviewPresentation.read(root);
             File meta = new File(root, "YSM-model-metadata.json");
+            JSONObject metadata = meta.isFile()
+                    ? new JSONObject(ResourcePackStore.read(meta)) : new JSONObject();
             PreviewPoseInputs inputs =
                     new PreviewPoseInputs(
-                            meta.isFile()
-                                    ? new JSONObject(ResourcePackStore.read(meta))
-                                    : new JSONObject(),
-                            false);
-            JSONObject track =
-                    data.animations.optJSONObject(
-                            clip.equals("@default") ? data.defaultClip : clip);
+                            metadata,
+                            forms == null ? Collections.emptyMap() : forms.forms);
+            functions = PreviewBoneFunctions.read(root);
+            inputs.bindFunctions(functions);
+            String name = clip.equals("@default") ? data.defaultClip : clip;
+            JSONObject track = data.animations.optJSONObject(name);
+            JSONObject actions = metadata.optJSONObject("ysm_actions");
+            JSONObject extras = actions == null ? null : actions.optJSONObject("clips");
+            boolean wheel = track != null && extras != null && extras.has(name);
             if (track == null) track = data.animations.optJSONObject("idle");
             props = new PreviewWorldProps(defs, data.animations);
             props.select(track);
             for (int i = 0; i < 8; i++)
                 add(data.animations.optJSONObject("pre_parallel" + i), inputs);
-            add(track, inputs);
+            add(wheel ? data.animations.optJSONObject("idle") : track, inputs);
             for (int i = 0; i < 8; i++) add(data.animations.optJSONObject("parallel" + i), inputs);
+            if (wheel) {
+                // Published clips omit this flag. Use the same wheel default as PoseTransitions.
+                if (!track.has("override_previous_animation")) track.put("override_previous_animation", true);
+                add(track, inputs);
+            }
+            if (functions != null) functions.start();
+        }
+
+        @Override
+        public void close() {
+            if (functions != null) functions.close();
         }
 
         void add(JSONObject track, PreviewPoseInputs inputs) throws Exception {
@@ -160,6 +194,7 @@ final class MenuPreviewPoses {
             out.writeInt(bones.size());
             out.writeInt(sampleRate * sampleSeconds + 1);
             for (int frame = 0; frame <= sampleRate * sampleSeconds; frame++) {
+                if (functions != null) functions.frame(block * sampleSeconds * sampleRate + frame, sampleRate);
                 double t = sampleSeconds * (double) block + frame / (double) sampleRate;
                 for (float[] pose : bones.values()) {
                     Arrays.fill(pose, 0, 6, 0);

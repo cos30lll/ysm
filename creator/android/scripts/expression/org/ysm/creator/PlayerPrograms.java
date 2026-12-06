@@ -12,6 +12,7 @@ import dev.semaweave.registry.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.BiFunction;
 
 /** 持有这一代模型的纯函数解释器。更换模型时关闭，以释放已绑定的采样程序。 */
 public final class PlayerPrograms implements AutoCloseable {
@@ -56,6 +57,12 @@ public final class PlayerPrograms implements AutoCloseable {
     }
 
     public PlayerPrograms(String[] names, String[] bodies, String[] calls) throws Exception {
+        this(names, bodies, calls, null);
+    }
+
+    /** A stationary catalog subject, with its own world clock and named physics channels. */
+    public PlayerPrograms(String[] names, String[] bodies, String[] calls,
+            BiFunction<String, float[], Float> previewSpring) throws Exception {
         if (names.length != bodies.length)
             throw new IllegalArgumentException("Mismatched model functions");
         var hash = ExpressionIdentityHash.SHA_256;
@@ -79,7 +86,7 @@ public final class PlayerPrograms implements AutoCloseable {
             }
         };
         environment = new InterpreterEnvironment<>(
-                registry, BindingPlan.identity(), CompilerOptions.DEFAULT, new Queries(), bindings);
+                registry, BindingPlan.identity(), CompilerOptions.DEFAULT, new Queries(previewSpring), bindings);
         var compiler = new MolangFrontend();
         var scalar =
                 new UnionType(List.of(BuiltinType.UNSET, BuiltinType.BOOL, BuiltinType.F32, BuiltinType.STRING));
@@ -156,6 +163,11 @@ public final class PlayerPrograms implements AutoCloseable {
         return new BedrockBoneExpression(names, bodies, call).compile();
     }
 
+    public static String[] bedrockMotionExpression(String[] names, String[] bodies, String call,
+            Function<String, String[]> spring) throws Exception {
+        return new BedrockBoneExpression(names, bodies, call).motionExpression(spring);
+    }
+
     public static String[] conditionalController(String source, String path) throws Exception {
         return ControllerBranch.compile(source, path);
     }
@@ -185,6 +197,11 @@ public final class PlayerPrograms implements AutoCloseable {
     }
 
     private static final class Queries implements InterpreterBindings<Inputs> {
+        private final BiFunction<String, float[], Float> previewSpring;
+
+        Queries(BiFunction<String, float[], Float> previewSpring) {
+            this.previewSpring = previewSpring;
+        }
         public ChildContext<Inputs> derive(Invocation<Inputs> context, InterpretedValue target) {
             throw new IllegalArgumentException("Bone function requires another entity");
         }
@@ -201,9 +218,17 @@ public final class PlayerPrograms implements AutoCloseable {
             final Optional<MathIntrinsic> intrinsic = math;
             boolean read = form == ProgramNode.AccessForm.READ && count == 0;
             boolean playerQuery = count == 0 && (read || form == ProgramNode.AccessForm.INVOKE);
+            boolean previewClock = previewSpring != null && playerQuery && name.equals("query:time_stamp");
+            boolean stationary = previewSpring != null && playerQuery && switch (name) {
+                case "query:vertical_speed", "query:yaw_speed", "ysm:head_pitch", "ysm:head_yaw",
+                        "ysm:input_vertical", "ysm:input_horizontal", "ysm:ground_speed2" -> true;
+                default -> false;
+            };
+            boolean spring = previewSpring != null && name.equals("ysm:second_order")
+                    && count == 5 && form == ProgramNode.AccessForm.INVOKE;
             ShoulderQuery shoulder = playerQuery ? ShoulderQuery.named(name) : null;
             PlayerItemQuery playerItem = playerQuery ? PlayerItemQuery.named(name) : null;
-            if (intrinsic.isEmpty() && shoulder == null && playerItem == null
+            if (intrinsic.isEmpty() && shoulder == null && playerItem == null && !previewClock && !stationary && !spring
                     && !(read && (name.equals("query:life_time") || name.equals("ysm:food_level"))))
                 throw new IllegalArgumentException("Unsupported bone function query " + name);
             return new Access<Inputs>() {
@@ -222,6 +247,14 @@ public final class PlayerPrograms implements AutoCloseable {
                         throw new IllegalStateException("Expected an interpreter math node");
                     return state -> {
                         Inputs values = invocation.apply(state).context();
+                        if (previewClock) return InterpretedValue.ofFloat((float) Math.floor(values.time * 20f));
+                        if (stationary) return InterpretedValue.ofFloat(0);
+                        if (spring) {
+                            String channel = args.get(0).value(state).asString();
+                            float[] params = new float[4];
+                            for (int i = 0; i < params.length; i++) params[i] = args.get(i+1).number(state);
+                            return InterpretedValue.ofFloat(previewSpring.apply(channel, params));
+                        }
                         if (shoulder != null)
                             return shoulder.value(values.shoulders);
                         if (playerItem != null)

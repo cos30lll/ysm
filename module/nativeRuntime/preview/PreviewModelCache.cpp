@@ -45,6 +45,10 @@ PreviewModel loadModel(const std::string &dir) {
     PreviewModel m = readMesh(readJson(dir + "/models/entity/ysm_player.geo.json")["minecraft:geometry"][0]);
     J presentation = readJson(dir + "/presentation/animations.json");
     m.fixed = presentation["fixed_rotation"].bool_value();
+    if (presentation["gui_no_lighting"].bool_value())
+        for (auto &bone : m.bones)
+            for (auto &vertex : bone.vertices)
+                vertex.shade = 1.f;
     if (!presentation["animations"].is_object())
         presentation = readJson(dir + "/animations/ysm_player.animation.json");
     for (auto &entry : presentation["animations"].object_items()) {

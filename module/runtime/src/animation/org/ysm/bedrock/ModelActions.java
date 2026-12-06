@@ -1,7 +1,6 @@
 package org.ysm.bedrock;
 
 import android.app.Activity;
-import android.content.SharedPreferences;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -60,15 +59,14 @@ final class ModelActions {
 
     // 只持久化作者表单的值。重播动作必须由玩家重新点击轮盘。
     static Selection idle(Activity game, String modelId) {
-        return new Selection(forms(game, modelId));
+        return savedForms(
+                game.getSharedPreferences("YsmBedrockForms", Activity.MODE_PRIVATE).getAll(), modelId);
     }
 
-    private static Map<Integer, Float> forms(Activity game, String modelId) {
+    static Selection savedForms(Map<String, ?> stored, String modelId) {
         String prefix = modelId + "/";
-        SharedPreferences prefs =
-                game.getSharedPreferences("YsmBedrockForms", Activity.MODE_PRIVATE);
         Map<Integer, Float> values = new TreeMap<>();
-        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+        for (Map.Entry<String, ?> entry : stored.entrySet()) {
             if (!entry.getKey().startsWith(prefix) || !(entry.getValue() instanceof Float))
                 continue;
             String route = RouletteForms.route(entry.getKey().substring(prefix.length()));
@@ -76,7 +74,7 @@ final class ModelActions {
             if (!route.isEmpty() && Float.isFinite(value))
                 values.put(ActionBindings.code(route), value);
         }
-        return values;
+        return new Selection(values);
     }
 
     // 此时发布目录仍是私有的，可以一次性绑定脚本和轮盘。

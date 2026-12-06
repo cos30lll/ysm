@@ -34,15 +34,15 @@ final class MenuFileTools {
                         ModelPicker.open(
                                 game,
                                 true,
-                                (source, identity, cleanup) -> run(op, source, cleanup, sink),
+                                (source, identity, cleanup) -> run(op, source, cleanup, null, sink),
                                 error -> sink.done(error, null)));
     }
 
-    void run(String op, File source, Sink sink) {
-        run(op, source, () -> {}, sink);
+    void exportPreview(ModelVariant model, Sink sink) {
+        run("preview", model.preview, () -> {}, model.previewForms, sink);
     }
 
-    private void run(String op, File source, Runnable cleanup, Sink sink) {
+    private void run(String op, File source, Runnable cleanup, ModelActions.Selection forms, Sink sink) {
         worker.execute(
                 () -> {
                     try {
@@ -72,7 +72,7 @@ final class MenuFileTools {
                                 result = publish(source, output);
                                 break;
                             case "preview":
-                                byte[] pixels = MenuPreviewPoses.exportPng(source);
+                                byte[] pixels = MenuPreviewPoses.exportPng(source, forms);
                                 result = File.createTempFile("YSM-preview-", ".png", output);
                                 try {
                                     Files.write(result.toPath(), pixels);
@@ -169,7 +169,7 @@ final class MenuFileTools {
                                                         .toPath())) {
                                     ResourcePackStore.unpack(pack, stage);
                                 }
-                                return MenuPreviewPoses.exportPng(stage);
+                                return MenuPreviewPoses.exportPng(stage, null);
                             }
                         throw new IOException("没有可预览的作者材质");
                     });

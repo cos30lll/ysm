@@ -179,7 +179,12 @@ final class ModelLibraryController extends Entry.Selector {
             JSONObject state = new JSONObject();
             JSONArray models = new JSONArray();
             SharedPreferences stars = game.getSharedPreferences("YsmBedrockModels", 0);
+            Map<String, ?> stored = game.getSharedPreferences("YsmBedrockForms", 0).getAll();
+            Map<String, ModelActions.Selection> byFamily = new HashMap<>();
             for (ModelVariant c : choices) {
+                c.previewForms =
+                        byFamily.computeIfAbsent(c.family, family -> ModelActions.savedForms(stored, family));
+                c.display.put("poseForms", MenuPreviewPoses.formKey(c.previewForms));
                 c.display.put("favorite", stars.getBoolean("star:" + c.family, false));
                 models.put(c.display);
             }
@@ -319,7 +324,7 @@ final class ModelLibraryController extends Entry.Selector {
                 message("请先选择一个模型");
                 return;
             }
-            tools.run(id, choice.preview, sink);
+            tools.exportPreview(choice, sink);
             return;
         }
         if (Arrays.asList("ysm", "zip", "mxc", "id").contains(id)) tools.pickAndRun(id, sink);
@@ -332,7 +337,7 @@ final class ModelLibraryController extends Entry.Selector {
                 case "pose":
                     {
                         ModelVariant choice = find(id);
-                        if (choice != null) MenuPreviewPoses.request(choice.preview, value);
+                        if (choice != null) MenuPreviewPoses.request(choice, value);
                         return;
                     }
                 case "keyboard":

@@ -24,6 +24,30 @@ public final class BedrockActionRuntime {
             bindings.putAll(other.bindings);
         }
 
+        // 一次函数调用可以在条件分支或另一条赋值的中间。将更新留在调用点，
+        // 同名通道仍按作者的名称与普通动画、玩家事件共享状态。
+        static String[] instructions(String expression, boolean playerEvent) {
+            Bindings one = new Bindings();
+            String value = one.translate(expression);
+            JSONArray pre = new JSONArray();
+            one.appendTo(pre, playerEvent);
+            String[] result = new String[pre.length() + 1];
+            for (int i = 0; i < pre.length(); i++) result[i] = pre.optString(i);
+            result[pre.length()] = value;
+            return result;
+        }
+
+        static String[] boneInstructions(String expression) {
+            // PhysicsManager 在同帧所有骨骼求值前推进上帧的输入。第一次访问返回输入，
+            // 此后同名调用只更新下一帧的参数，并读取已有模拟位置。
+            String[] instructions = instructions(expression, true);
+            int last = instructions.length - 1;
+            String sample = instructions[last].replace("variable.ysm_spring_", "variable.ysm_bone_spring_");
+            instructions[last - 1] = sample + " = variable.ysm_phy_step;";
+            instructions[last] = sample;
+            return instructions;
+        }
+
         public void adopt(Bindings other) {
             bindings.putAll(other.bindings);
         }

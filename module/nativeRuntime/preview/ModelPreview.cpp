@@ -34,8 +34,10 @@ void requestPoseBlock(ClipTimeline &t, const std::string &clip, int block, const
     double now = std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
     if (t.block == block || (t.pending == block && now < t.pollAfter))
         return;
-    std::string path = item["dir"].string_value() + "/.native-ui-v1/" + clipFileKey(clip) + "-" +
-                       std::to_string(block) + ".pose";
+    const auto &forms = item["poseForms"].string_value();
+    std::string path = item["dir"].string_value() + "/.native-ui-v2/" +
+                       clipFileKey(item["family"].string_value() + '\n' + clip) + "-" +
+                       std::to_string(block) + "-" + forms + ".pose";
     auto f = loadFrames(path, bones);
     if (!f.data.empty()) {
         t.block = block;
@@ -45,7 +47,8 @@ void requestPoseBlock(ClipTimeline &t, const std::string &clip, int block, const
     }
     // 写姿态文件由 Java 线程异步完成。轮询间隔短于请求重发间隔，避免同一块重复烘焙。
     if (t.pending != block || now >= t.requestAfter) {
-        callback("pose", item["id"].string_value(), J(J::object{{"clip", clip}, {"block", block}}).dump());
+        callback("pose", item["id"].string_value(),
+                 J(J::object{{"clip", clip}, {"block", block}, {"poseForms", forms}}).dump());
         t.requestAfter = now + 2;
     }
     t.pollAfter = now + .15;
@@ -99,9 +102,10 @@ bool preview(Painter &p, const J &item, Rect dest, const std::string &clip, doub
             hand.name == worldGrip::nameHash("minecraft:enchanted_book"))
             hand.glint = true;
     }
-    std::string key = dir + '\n' + animation;
+    const auto &forms = item["poseForms"].string_value();
+    std::string key = dir + '\n' + forms + '\n' + animation;
     const std::string view = clip + '\n' + std::to_string(int(dest.w)) + "x" + std::to_string(int(dest.h));
-    std::string tileKey = dir + '\n' + view;
+    std::string tileKey = dir + '\n' + forms + '\n' + view;
     if (equipped && (hands[0].glint || hands[1].glint))
         tileKey += hands[0].glint ? (hands[1].glint ? "/both" : "/main") : "/off";
     if (equipped)
@@ -124,7 +128,7 @@ bool preview(Painter &p, const J &item, Rect dest, const std::string &clip, doub
         return false;
     if (seconds > 0 && t.block == wanted && seconds - 2 * wanted >= 1 && t.prefetched != wanted + 1) {
         callback("pose", item["id"].string_value(),
-                 J(J::object{{"clip", animation}, {"block", wanted + 1}}).dump());
+                 J(J::object{{"clip", animation}, {"block", wanted + 1}, {"poseForms", forms}}).dump());
         t.prefetched = wanted + 1;
     }
     const int frame = std::clamp(int((seconds - 2 * t.block) * 15), 0, 30);

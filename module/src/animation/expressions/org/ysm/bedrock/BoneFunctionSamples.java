@@ -10,13 +10,14 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.function.Function;
 import java.util.regex.*;
 
 /** 为作者骨骼通道中的函数采集当前玩家帧输入，使装备和姿势使用同一组变量。 */
 final class BoneFunctionSamples {
-    private static final String file = "presentation/bone-functions.json";
+    static final String file = "presentation/bone-functions.json";
     private static final String number = "[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?";
-    private static final Pattern call =
+    static final Pattern call =
             Pattern.compile(
                     "'(?:\\\\.|[^'\\\\])*'|\"(?:\\\\.|[^\"\\\\])*\"|\\bfn\\.([a-z_][a-z0-9_]*)(?:\\s*\\(\\s*((?:"
                             + number
@@ -73,7 +74,7 @@ final class BoneFunctionSamples {
         return failure;
     }
 
-    private static String[] strings(JSONArray list) throws JSONException {
+    static String[] strings(JSONArray list) throws JSONException {
         String[] result = new String[list.length()];
         for (int i = 0; i < result.length; i++) result[i] = list.getString(i);
         return result;
@@ -96,7 +97,7 @@ final class BoneFunctionSamples {
             Directory root,
             JSONObject manifest,
             JSONObject clips,
-            JSONObject scripts,
+            JSONObject description,
             Map<String, byte[]> files)
             throws Exception {
         if (!clips.toString().toLowerCase(Locale.ROOT).contains("fn.")) return;
@@ -111,10 +112,13 @@ final class BoneFunctionSamples {
         sources(root, folder.isEmpty() ? "functions" : folder, names, bodies);
         JSONObject declaration = new JSONObject().put("names", names).put("bodies", bodies);
         Plan plan = new Plan(declaration);
+        JSONObject scripts = description.getJSONObject("scripts");
         for (Iterator<String> ids = clips.keys(); ids.hasNext(); ) {
             String id = ids.next();
-            JSONObject bones = clips.getJSONObject(id).optJSONObject("bones");
+            JSONObject clip = clips.getJSONObject(id);
+            JSONObject bones = clip.optJSONObject("bones");
             if (bones == null) continue;
+            String guard = springLayerGuard(id, clip, description);
             for (Iterator<String> it = bones.keys(); it.hasNext(); ) {
                 String bone = it.next();
                 JSONObject curves = bones.optJSONObject(bone);
@@ -124,7 +128,7 @@ final class BoneFunctionSamples {
                     Object curve = curves.get(channel);
                     if (!curve.toString().toLowerCase(Locale.ROOT).contains("fn.")) continue;
                     try {
-                        curves.put(channel, plan.rewrite(curve));
+                        curves.put(channel, plan.channel(curve, guard));
                     } catch (Exception | LinkageError e) {
                         keys.remove();
                         issues.put(id + " · " + bone + "." + channel + " · " + cause(e).toString());
@@ -132,12 +136,15 @@ final class BoneFunctionSamples {
                 }
             }
         }
-        if (plan.slots.isEmpty()) return;
+        if (plan.bound.isEmpty()) return;
         JSONArray calls = new JSONArray(plan.slots.keySet());
-        declaration.put("calls", calls);
-        files.put(
-                BoneFunctionSamples.file, declaration.toString().getBytes(StandardCharsets.UTF_8));
-        meta.put("ysm_bone_functions", calls);
+        if (calls.length() > 0) {
+            declaration.put("calls", calls);
+            meta.put("ysm_bone_functions", calls);
+        }
+        if (!plan.motionCalls.isEmpty()) declaration.put("preview_motion", new JSONArray(plan.motionCalls));
+        if (calls.length() > 0 || !plan.motionCalls.isEmpty())
+            files.put(file, declaration.toString().getBytes(StandardCharsets.UTF_8));
         for (int i = issues.length() - 1; i >= 0; i--) {
             String path = issues.getString(i).split(" · ", 2)[0];
             String file = path.substring(path.lastIndexOf('/') + 1);
@@ -148,11 +155,54 @@ final class BoneFunctionSamples {
             pre.put("variable.ysm_function_sample = " + (i + 1) + ";");
             pre.put("variable.ysm_fn_" + i + " = variable.ysm_function_sample;");
         }
+        for (int i = 0; i < plan.motionStatements.size(); i++) {
+            String statement = plan.motionStatements.get(i);
+            Set<String> gates = plan.motionGates.get(i);
+            pre.put(gates.isEmpty() ? statement : "(" + String.join(" || ", gates) + ") ? {" + statement + "};");
+        }
+    }
+
+    // 前置并行动画由玩家实体上的直接别名驱动。控制器内的过渡、混合和关键帧
+    // 可以改变实际采样时机，不能在 pre_animation 中无条件执行它们的有状态函数。
+    private static String springLayerGuard(String id, JSONObject clip, JSONObject description)
+            throws JSONException {
+        final String prefix = "animation.ysm.player.";
+        if (!id.matches("animation\\.ysm\\.player\\.pre_parallel[0-7]")
+                || !clip.optBoolean("loop") || clip.has("blend_weight")) return null;
+        String alias = "ysm_" + id.substring(prefix.length());
+        if (!id.equals(description.getJSONObject("animations").optString(alias))) return null;
+        JSONArray animate = description.getJSONObject("scripts").getJSONArray("animate");
+        for (int i = 0; i < animate.length(); i++) {
+            JSONObject entry = animate.optJSONObject(i);
+            if (entry != null && entry.has(alias)) return "(" + entry.getString(alias) + ")";
+            if (alias.equals(animate.opt(i))) return "1";
+        }
+        return null;
+    }
+
+    private static boolean constantChannel(Object curve) {
+        if (curve instanceof JSONArray || curve instanceof String) return true;
+        if (!(curve instanceof JSONObject)) return false;
+        JSONObject keys = (JSONObject) curve;
+        if (keys.length() != 1) return false;
+        String time = keys.keys().next();
+        if (!time.matches("0(?:\\.0+)?")) return false;
+        Object at = keys.opt(time);
+        if (at instanceof JSONArray) return true;
+        if (!(at instanceof JSONObject)) return false;
+        JSONObject frame = (JSONObject) at;
+        Object pre = frame.opt("pre"), post = frame.opt("post");
+        return pre == null || post == null || pre.toString().equals(post.toString());
     }
 
     private static final class Plan {
         final JSONObject declaration;
         final Map<String, Integer> slots = new LinkedHashMap<>();
+        final Map<String, String> variables = new HashMap<>();
+        final List<String> motionStatements = new ArrayList<>();
+        final List<Set<String>> motionGates = new ArrayList<>();
+        final Map<String, Integer> springSlots = new HashMap<>();
+        final List<String> motionCalls = new ArrayList<>();
         final Set<String> bound = new HashSet<>();
         final Map<String, String> failures = new HashMap<>();
 
@@ -160,18 +210,74 @@ final class BoneFunctionSamples {
             this.declaration = declaration;
         }
 
-        Object rewrite(Object node) throws Exception {
+        private String bindCall(String call) throws Exception {
+            String[] motion;
+            try {
+                new BoneFunctionSamples(declaration, new String[] {call}, 0).close();
+            } catch (Exception pureFailure) {
+                // 离散输入继续通过解释器取样。运动查询和命名弹簧需要当前实体的
+                // 连续时间与姿态，直接在导入时编译，随后由常规发布器接入求解器。
+                Method compiler = runtime().getMethod("bedrockMotionExpression",
+                        String[].class, String[].class, String.class, Function.class);
+                Function<String, String[]> springs = BedrockActionRuntime.Bindings::boneInstructions;
+                motion = (String[]) compiler.invoke(null, strings(declaration.getJSONArray("names")),
+                        strings(declaration.getJSONArray("bodies")), call, springs);
+                if (motion == null) throw pureFailure;
+                String variable = "variable.ysm_motion_fn_" + motionStatements.size();
+                if (motion[0].contains(" = variable.ysm_phy_step;")) springSlots.put(call, motionStatements.size());
+                motionStatements.add(motion[0] + variable + " = " + motion[1] + ";");
+                motionGates.add(new LinkedHashSet<>());
+                motionCalls.add(call);
+                return variable;
+            }
+            int slot = slots.size();
+            slots.put(call, slot);
+            return "variable.ysm_fn_" + slot;
+        }
+
+        Object channel(Object curve, String guard) throws Exception {
+            int firstSample = slots.size(), firstMotion = motionCalls.size();
+            Set<Integer> channelSprings = new LinkedHashSet<>();
+            Set<String> functions = new HashSet<>();
+            try {
+                Object result = rewrite(curve, constantChannel(curve) ? guard : null, channelSprings, functions);
+                for (int slot : channelSprings) motionGates.get(slot).add(guard);
+                bound.addAll(functions);
+                return result;
+            } catch (Exception | LinkageError error) {
+                // 同一轨道的后续轴可能失败。撤销这次新建的采样，避免删除轨道后仍写共享弹簧。
+                for (Iterator<Map.Entry<String, Integer>> it = slots.entrySet().iterator(); it.hasNext();) {
+                    Map.Entry<String, Integer> item = it.next();
+                    if (item.getValue() >= firstSample) {
+                        variables.remove(item.getKey());
+                        it.remove();
+                    }
+                }
+                while (motionCalls.size() > firstMotion) {
+                    int last = motionCalls.size() - 1;
+                    String call = motionCalls.remove(last);
+                    variables.remove(call);
+                    springSlots.remove(call);
+                    motionStatements.remove(last);
+                    motionGates.remove(last);
+                }
+                throw error;
+            }
+        }
+
+        private Object rewrite(Object node, String guard, Set<Integer> channelSprings, Set<String> functions)
+                throws Exception {
             if (node instanceof JSONObject) {
                 JSONObject source = (JSONObject) node, copy = new JSONObject();
                 for (Iterator<String> it = source.keys(); it.hasNext(); ) {
                     String key = it.next();
-                    copy.put(key, rewrite(source.get(key)));
+                    copy.put(key, rewrite(source.get(key), guard, channelSprings, functions));
                 }
                 return copy;
             }
             if (node instanceof JSONArray) {
                 JSONArray source = (JSONArray) node, copy = new JSONArray();
-                for (int i = 0; i < source.length(); i++) copy.put(rewrite(source.get(i)));
+                for (int i = 0; i < source.length(); i++) copy.put(rewrite(source.get(i), guard, channelSprings, functions));
                 return copy;
             }
             if (!(node instanceof String)) return node;
@@ -182,22 +288,29 @@ final class BoneFunctionSamples {
                 if (matcher.group(2) == null)
                     throw new IllegalArgumentException("需要动态实参的 " + matcher.group());
                 String call = matcher.group().toLowerCase(Locale.ROOT);
-                Integer slot = slots.get(call);
-                if (slot == null) {
+                String variable = variables.get(call);
+                if (variable == null) {
                     if (failures.containsKey(call))
                         throw new IllegalArgumentException(failures.get(call));
                     try {
-                        new BoneFunctionSamples(declaration, new String[] {call}, 0).close();
+                        variable = bindCall(call);
                     } catch (Exception | LinkageError e) {
                         String message = call + " · " + cause(e);
                         failures.put(call, message);
                         throw new IllegalArgumentException(message);
                     }
-                    slot = slots.size();
-                    slots.put(call, slot);
-                    bound.add(matcher.group(1).toLowerCase(Locale.ROOT) + ".molang");
+                    variables.put(call, variable);
                 }
-                matcher.appendReplacement(output, "variable.ysm_fn_" + slot);
+                Integer spring = springSlots.get(call);
+                if (spring != null) {
+                    String expr = (String) node;
+                    if (guard == null || expr.indexOf('?') >= 0 || expr.indexOf(';') >= 0
+                            || expr.contains("&&") || expr.contains("||"))
+                        throw new IllegalArgumentException("弹簧函数需要可确定采样条件的骨骼通道");
+                    channelSprings.add(spring);
+                }
+                functions.add(matcher.group(1).toLowerCase(Locale.ROOT) + ".molang");
+                matcher.appendReplacement(output, variable);
             }
             return matcher.appendTail(output).toString();
         }

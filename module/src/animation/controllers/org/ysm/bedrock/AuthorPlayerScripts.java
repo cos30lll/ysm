@@ -108,7 +108,8 @@ final class AuthorPlayerScripts {
                                 if (bones == null) throw new IllegalArgumentException("骨骼查询缺少模型几何");
                                 return bones.read(key, axis);
                             };
-                    Function<String, String[]> spring = AuthorPlayerScripts::spring;
+                    Function<String, String[]> spring =
+                            expression -> BedrockActionRuntime.Bindings.instructions(expression, true);
                     java.util.LinkedHashMap<String, String> stagedOpacity =
                             new java.util.LinkedHashMap<>(opacity);
                     boolean[] changesOpacity = {false};
@@ -194,17 +195,6 @@ final class AuthorPlayerScripts {
             if (context != null) throw missing;
             return null;
         }
-    }
-
-    private static String[] spring(String expression) {
-        BedrockActionRuntime.Bindings bindings = new BedrockActionRuntime.Bindings();
-        String value = bindings.translate(expression);
-        JSONArray pre = new JSONArray();
-        bindings.appendTo(pre, true);
-        String[] result = new String[pre.length() + 1];
-        for (int i = 0; i < pre.length(); i++) result[i] = pre.optString(i);
-        result[pre.length()] = value;
-        return result;
     }
 
     private static void appendStatement(JSONArray output, String line) {

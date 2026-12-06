@@ -176,7 +176,7 @@ final class LooseModelImporter {
         if (parallelStates != null) putJson(files, AuthorControllers.path, parallelStates);
         DistanceWheelAnimation.bind(root, desc, metadata, files);
         CarHornAudio.bind(root, manifest, desc, files);
-        BoneFunctionSamples.bind(root, manifest, clips, desc.getJSONObject("scripts"), files);
+        BoneFunctionSamples.bind(root, manifest, clips, desc, files);
         BedrockExpressions.adaptToHost(desc, clips, metadata);
         EquipmentAnimations.bindHud(desc, metadata);
         JSONObject authorStates =

@@ -24,6 +24,7 @@ final class TexturePreviewAnimation {
     private final PreviewExpression.Value slotCondition;
     private final PreviewExpression.Value controllerClock;
     private final boolean hostCurves;
+    private final boolean overridePrevious;
     String controllerGroup = "";
     private static final String[] channels = {"rotation", "position", "scale"};
     private static final Frame[] empty = new Frame[0];
@@ -40,7 +41,8 @@ final class TexturePreviewAnimation {
             PreviewExpression.Value blendWeight,
             PreviewExpression.Value slotCondition,
             PreviewExpression.Value controllerClock,
-            boolean hostCurves) {
+            boolean hostCurves,
+            boolean overridePrevious) {
         this.bones = bones;
         durationSeconds = duration;
         looping = loops;
@@ -50,6 +52,7 @@ final class TexturePreviewAnimation {
         this.slotCondition = slotCondition;
         this.controllerClock = controllerClock;
         this.hostCurves = hostCurves;
+        this.overridePrevious = overridePrevious;
     }
 
     static TexturePreviewAnimation parse(JSONObject clip, PreviewPoseInputs inputs)
@@ -123,7 +126,8 @@ final class TexturePreviewAnimation {
                 weight,
                 condition,
                 controllerTime,
-                hostCurves);
+                hostCurves,
+                clip.optBoolean("override_previous_animation"));
     }
 
     private double localTime(double seconds) {
@@ -137,12 +141,19 @@ final class TexturePreviewAnimation {
     }
 
     void addToPose(double seconds, Map<String, float[]> pose, float[] sample) {
-        for (String bone : bones.keySet()) {
-            float[] result = pose.get(bone);
+        double elapsed = Double.isFinite(seconds) ? Math.max(0, seconds) : 0;
+        double time = localTime(elapsed);
+        if (!slotActive(time, elapsed)) return;
+        for (Map.Entry<String, Frame[][]> track : bones.entrySet()) {
+            float[] result = pose.get(track.getKey());
             if (result == null) continue;
-            sample(bone, seconds, sample);
-            for (int i = 0; i < 6; i++) result[i] += sample[i];
-            for (int i = 6; i < 9; i++) result[i] *= sample[i];
+            sampleTrack(track.getValue(), time, elapsed, sample);
+            if (overridePrevious) {
+                System.arraycopy(sample, 0, result, 0, 9);
+            } else {
+                for (int i = 0; i < 6; i++) result[i] += sample[i];
+                for (int i = 6; i < 9; i++) result[i] *= sample[i];
+            }
         }
     }
 
@@ -152,13 +163,18 @@ final class TexturePreviewAnimation {
     boolean sample(String bone, double seconds, float[] transform9) {
         if (transform9.length < 9)
             throw new IllegalArgumentException("Preview pose needs 9 components");
-        Arrays.fill(transform9, 0, 6, 0f);
-        Arrays.fill(transform9, 6, 9, 1f);
         Frame[][] channels = bones.get(bone);
-        if (channels == null) return false;
         double elapsed = Double.isFinite(seconds) ? Math.max(0, seconds) : 0;
         double time = localTime(elapsed);
-        if (!slotActive(time, elapsed)) return true;
+        sampleTrack(channels != null && slotActive(time, elapsed) ? channels : null,
+                time, elapsed, transform9);
+        return channels != null;
+    }
+
+    private void sampleTrack(Frame[][] channels, double time, double elapsed, float[] transform9) {
+        Arrays.fill(transform9, 0, 6, 0f);
+        Arrays.fill(transform9, 6, 9, 1f);
+        if (channels == null) return;
         for (int i = 0; i < channels.length; i++)
             interpolate(channels[i], time, elapsed, transform9, i * 3, hostCurves);
         if (blendWeight != null) {
@@ -166,7 +182,6 @@ final class TexturePreviewAnimation {
             for (int i = 0; i < 6; i++) transform9[i] *= weight;
             for (int i = 6; i < 9; i++) transform9[i] = 1 + (transform9[i] - 1) * weight;
         }
-        return true;
     }
 
     private static void interpolate(

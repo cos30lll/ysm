@@ -68,10 +68,25 @@ final class PreviewPoseInputs {
     private final String[] heldItems;
     private final boolean live;
     private final java.util.Random random;
+    private final Map<String, Float> savedForms = new HashMap<>();
     private Map<String, PreviewExpression.Value> springCalls;
+    private PreviewBoneFunctions previewFunctions;
+
+    void bindFunctions(PreviewBoneFunctions functions) {
+        previewFunctions = functions;
+    }
 
     PreviewPoseInputs(JSONObject metadata, boolean live) {
         this(metadata, live, null);
+    }
+
+    PreviewPoseInputs(JSONObject metadata, Map<Integer, Float> savedForms) {
+        this(metadata, false);
+        for (Map.Entry<Integer, Float> form : savedForms.entrySet()) {
+            int channel = form.getKey();
+            this.savedForms.put(
+                    Integer.toString(channel), RouletteForms.savedValue(defaults, channel, form.getValue()));
+        }
     }
 
     PreviewPoseInputs(JSONObject metadata, boolean live, String[] heldItems) {
@@ -141,6 +156,7 @@ final class PreviewPoseInputs {
     // The paper doll reads the actor's evaluated values on Android's UI thread.
 
     PreviewExpression.Value compile(String source) {
+        if (previewFunctions != null) source = previewFunctions.lower(source);
         if (source.indexOf('(') >= 0) source = worldCall.matcher(source).replaceAll("$1$2");
         source = handChecks(source);
         source =
@@ -183,6 +199,10 @@ final class PreviewPoseInputs {
                     if (springCalls != null) {
                         PreviewExpression.Value call = springCalls.get(name);
                         if (call != null) return call;
+                    }
+                    if (previewFunctions != null) {
+                        PreviewExpression.Value value = previewFunctions.value(name);
+                        if (value != null) return value;
                     }
                     if (name.equals("ysm.food_level")
                             || name.equals("variable.ysm_food_level")
@@ -263,11 +283,12 @@ final class PreviewPoseInputs {
                 routed.startsWith(prefix)
                         ? routed.substring(prefix.length())
                         : Integer.toString(key);
+        Float saved = savedForms.get(encoded);
+        if (saved != null) return (t, e) -> saved;
         double initial =
                 explicit || defaults == null
                         ? fallback
                         : defaults.optDouble("default_" + encoded, fallback);
-        // 菜单用静态默认值采样。导入器的玩家模式仅检查通道能否编译，实际游戏变量由基岩版动画执行。
         return (t, e) -> initial;
     }
 }
