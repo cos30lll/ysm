@@ -1,0 +1,15 @@
+-dontwarn **
+-dontobfuscate
+-dontoptimize
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keep class org.ysm.creator.AndroidMxcWriter { public *; }
+-keep class org.ysm.creator.PlayerPrograms { public *; }
+-keep class org.ysm.creator.PlayerHandlerCompiler { public *; }
+-keep class org.ysm.creator.AutomaticHornProgram { public *; }
+-keep class org.ysm.creator.CarHornProgram { public *; }
+-keep class org.ysm.creator.PlayerPrograms$Inputs { public *; }
+-keep class com.elfmcys.ysm.natives.** { *; }
+-keep class com.elfmcys.ysm.format.parser.pojo.** { *; }
+-keep class org.apache.logging.log4j.message.** { *; }
+-keepclassmembers,allowoptimization class * { @com.google.gson.annotations.SerializedName <fields>; }
+-keepclassmembers enum * { public static **[] values(); public static ** valueOf(java.lang.String); }

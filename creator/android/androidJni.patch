@@ -1,0 +1,38 @@
+--- a/modules/lib-jni/CMakeLists.txt
++++ b/modules/lib-jni/CMakeLists.txt
+@@ -72,3 +72,7 @@
+     target_link_options(ysm-lib-jni PRIVATE
+             "-Wl,-exported_symbols_list,${exportedSymbolsFile}")
+ endif ()
++
++if (ANDROID)
++    target_link_libraries(ysm-lib-jni PRIVATE log)
++endif()
+--- a/modules/lib-jni/src/init.cc
++++ b/modules/lib-jni/src/init.cc
+@@ -6,7 +6,7 @@
+ 
+ using namespace ysm;
+ 
+-constexpr auto kJniVersion = JNI_VERSION_1_8;
++constexpr auto kJniVersion = JNI_VERSION_1_6;
+ 
+ jint JNI_OnLoad(JavaVM* vm, void*) {
+     InitializeLogging();
+--- a/modules/lib-jni/src/buffer/native_heap_buffer.cc
++++ b/modules/lib-jni/src/buffer/native_heap_buffer.cc
+@@ -1,4 +1,4 @@
+ #include <mimalloc.h>
+-#include <bit>
++#include <cstdint>
+ 
+ #include <java/buffer.h>
+@@ -37,3 +37,8 @@
+     return OkStatus();
+ }
++YSM_JNI_ENTRY(
++    "Lcom/elfmcys/ysm/natives/buffer/NativeHeapBuffer;nDirectAddress(Ljava/nio/ByteBuffer;)J",
++    (buffer)) {
++    return static_cast<jlong>(reinterpret_cast<uintptr_t>(env->GetDirectBufferAddress(buffer)));
++}
+ }  // namespace ysm::lib::buffer

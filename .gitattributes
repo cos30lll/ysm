@@ -1,0 +1,5 @@
+* text=auto eol=lf
+# 作者源的原始字节参与模型身份计算。
+ysm_assets/samples/** -text
+*.png binary
+*.zip binary

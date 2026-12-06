@@ -1,0 +1,10 @@
+<!-- 独立安装模块沿用已发布的包名，使 Android 可以原地覆盖升级。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.ysm.bedrock119" android:versionCode="2" android:versionName="2">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="29" />
+    <application android:label="YSM 基岩模型" android:allowBackup="false">
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="Minecraft ARM64 局内模型选择" />
+        <meta-data android:name="xposedminversion" android:value="82" />
+    </application>
+</manifest>

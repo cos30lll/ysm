@@ -1,0 +1,58 @@
+{
+  "format_version": "1.10.0",
+  "particle_effect": {
+    "description": {
+      "identifier": "ysm:wedding_deflect_cherry",
+      "basic_render_parameters": {
+        "material": "particles_alpha",
+        "texture": "textures/particle/ysm_wedding_cherry"
+      }
+    },
+    "components": {
+      "minecraft:emitter_rate_instant": {
+        "num_particles": 1
+      },
+      "minecraft:emitter_lifetime_once": {},
+      "minecraft:emitter_shape_point": {},
+      "minecraft:particle_initial_speed": 0,
+      "minecraft:particle_lifetime_expression": {
+        "max_lifetime": 5
+      },
+      "minecraft:particle_appearance_billboard": {
+        "size": [
+          "v.particle_random_2 < 0.5 ? 0.05 : 0.075",
+          "v.particle_random_2 < 0.5 ? 0.05 : 0.075"
+        ],
+        "facing_camera_mode": "lookat_xyz",
+        "uv": {
+          "texture_width": 12,
+          "texture_height": 1,
+          "uv": [
+            "math.floor(math.floor(v.particle_random_1 * 12) * 11 / 12)",
+            0
+          ],
+          "uv_size": [
+            1,
+            1
+          ]
+        }
+      },
+      "minecraft:particle_motion_dynamic": {
+        "linear_acceleration": [
+          "2 * math.cos(v.particle_random_3*60) * math.pow(math.min((201+20*v.particle_age)/300,1),1.25)",
+          -0.3,
+          "2 * math.sin(v.particle_random_3*60) * math.pow(math.min((201+20*v.particle_age)/300,1),1.25)"
+        ],
+        "rotation_acceleration": "v.particle_random_4 < 0.5 ? -5 : 5"
+      },
+      "minecraft:particle_initial_spin": {
+        "rotation_rate": "math.random(0,1) < 0.5 ? -30 : 30"
+      },
+      "minecraft:particle_motion_collision": {
+        "collision_radius": 0.025,
+        "expire_on_contact": true
+      },
+      "minecraft:particle_appearance_lighting": {}
+    }
+  }
+}

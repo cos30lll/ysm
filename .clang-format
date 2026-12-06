@@ -1,0 +1,7 @@
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 112
+# 保留源码显式声明的头文件依赖顺序。
+SortIncludes: Never
+ReflowComments: false
+FixNamespaceComments: false

@@ -1,0 +1,24 @@
+# 本地 Python 字节码由解释器按需生成。
+__pycache__/
+*.py[cod]
+
+# 本地游戏、签名材料与构建产物
+*.apk
+*.idsig
+*.keystore
+*.jks
+local.properties
+.venv/
+*.jar
+*.dex
+*.dll
+*.so
+*.mcpack
+*.mxc
+/creator/android/prebuilt/
+/module/nativeRuntime/prebuilt/
+/ysm_formats/prebuilt/
+
+# 完整上游模型目录由 package_catalog.py 在本地生成。
+/ysm_assets/official-models.zip
+/evidence/

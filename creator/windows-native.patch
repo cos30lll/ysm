@@ -1,0 +1,50 @@
+diff --git a/conan/cmake/targets/windows-x64.cmake b/conan/cmake/targets/windows-x64.cmake
+index 75fd008..9b5ee0e 100644
+--- a/conan/cmake/targets/windows-x64.cmake
++++ b/conan/cmake/targets/windows-x64.cmake
+@@ -1,3 +1,6 @@
++if (DEFINED ENV{YSM_MINGW_BUILD})
++  return()
++endif()
+ set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+ set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded$<$<CONFIG:Debug>:Debug>)
+ 
+diff --git a/modules/codec/src/codec/image/png.cc b/modules/codec/src/codec/image/png.cc
+index 27323c4..28095e5 100644
+--- a/modules/codec/src/codec/image/png.cc
++++ b/modules/codec/src/codec/image/png.cc
+@@ -1,3 +1,6 @@
++#ifdef __MINGW32__
++#define SPNG_STATIC
++#endif
+ #include "codec/image/png.h"
+ 
+ #include <spng.h>
+diff --git a/modules/core/src/buffer.h b/modules/core/src/buffer.h
+index 3855549..327bce4 100644
+--- a/modules/core/src/buffer.h
++++ b/modules/core/src/buffer.h
+@@ -85,7 +85,7 @@ template <typename StrType>
+                                    std::string_view>
+ constexpr auto StrBuf(StrType&& str) {
+     if constexpr (std::is_same_v<std::remove_cvref_t<StrType>, const char*>) {
+-        return StrBuf(std::string_view(str));
++        return std::span<const Byte>(reinterpret_cast<const Byte*>(str), std::string_view(str).size());
+     } else {
+         static_assert(!std::is_same_v<std::string&&, decltype(str)>);
+         return std::span{
+diff --git a/modules/lib-jni/CMakeLists.txt b/modules/lib-jni/CMakeLists.txt
+index ecc4604..5c427e5 100644
+--- a/modules/lib-jni/CMakeLists.txt
++++ b/modules/lib-jni/CMakeLists.txt
+@@ -61,7 +61,9 @@ target_link_libraries(ysm-lib-jni PRIVATE
+         yalantinglibs
+         msft_proxy4
+         pystring)
+-if (YSM_WINDOWS)
++if (YSM_WINDOWS AND MINGW)
++    target_link_options(ysm-lib-jni PRIVATE "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/ysm.map")
++elseif (YSM_WINDOWS)
+     target_link_options(ysm-lib-jni PRIVATE
+             /MAP:${CMAKE_CURRENT_BINARY_DIR}/ysm.map)
+ elseif (YSM_LINUX OR YSM_ANDROID)

@@ -1,0 +1,66 @@
+{
+  "commons-io-2.11.0.jar": {
+    "sha256": "961b2f6d87dbacc5d54abf45ab7a6e2495f89b75598962d8c723cea9bc210908",
+    "source": "https://repo.maven.apache.org/maven2/commons-io/commons-io/2.11.0/commons-io-2.11.0.jar"
+  },
+  "commons-lang3-3.12.0.jar": {
+    "sha256": "d919d904486c037f8d193412da0c92e22a9fa24230b9d67a57855c5c31c7e94e",
+    "source": "https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.12.0/commons-lang3-3.12.0.jar"
+  },
+  "core-3.6.4.jar": {
+    "sha256": "1bc71c67b54ba9c8e5030b3ddaef7dee16ae43fee6850368f76b0cffef819700",
+    "source": "https://repo.maven.apache.org/maven2/com/electronwill/night-config/core/3.6.4/core-3.6.4.jar"
+  },
+  "fastutil-8.5.9.jar": {
+    "sha256": "9578bf2a1700cf20d21746a2ee89e57ba1abbd37fa9feda68ff5e9a28473a7f9",
+    "source": "https://repo.maven.apache.org/maven2/it/unimi/dsi/fastutil/8.5.9/fastutil-8.5.9.jar"
+  },
+  "fmlcore-1.20.1-47.4.3.jar": {
+    "sha256": "3b604fdbcc3f09ebd2cb626b3846c15b0fe7eff37c47c91a7e0933f6232b7725",
+    "source": "https://maven.minecraftforge.net/net/minecraftforge/fmlcore/1.20.1-47.4.3/fmlcore-1.20.1-47.4.3.jar"
+  },
+  "gson-2.10.jar": {
+    "sha256": "0cdd163ce3598a20fc04eee71b140b24f6f2a3b35f0a499dbbdd9852e83fbfaf",
+    "source": "https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.10/gson-2.10.jar"
+  },
+  "guava-31.1-jre.jar": {
+    "sha256": "a42edc9cab792e39fe39bb94f3fca655ed157ff87a8af78e1d6ba5b07c4a00ab",
+    "source": "https://repo.maven.apache.org/maven2/com/google/guava/guava/31.1-jre/guava-31.1-jre.jar"
+  },
+  "jna-5.10.0.jar": {
+    "sha256": "e335c10679f743207d822c5f7948e930319835492575a9dba6b94f8a3b96fcc8",
+    "source": "https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.10.0/jna-5.10.0.jar",
+    "windowsX64": {
+      "name": "jna-5.10.0-windows-x64.jar",
+      "sha256": "fd91b7a666af4ae26941037be6718ea96771eb0bec6e362720441afe97a234b1"
+    }
+  },
+  "joml-1.10.5.jar": {
+    "sha256": "cac9f22f83a7aa33eebda73c16ff5261e3cb4911b6bafcf4c79ea486099d0c9a",
+    "source": "https://repo.maven.apache.org/maven2/org/joml/joml/1.10.5/joml-1.10.5.jar"
+  },
+  "log4j-api-2.19.0.jar": {
+    "sha256": "5ccb24ad9f92e768d0bc456d3061a737951262df803e004d2cad096b75a88d60",
+    "source": "https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-api/2.19.0/log4j-api-2.19.0.jar"
+  },
+  "maven-artifact-3.8.5.jar": {
+    "sha256": "91172bc294d6eab02fc9f45f4ea01fd0e418962d128cf489abea7b6957d988ee",
+    "source": "https://repo.maven.apache.org/maven2/org/apache/maven/maven-artifact/3.8.5/maven-artifact-3.8.5.jar"
+  },
+  "netty-buffer-4.1.82.Final.jar": {
+    "sha256": "a7ce7f6d8c1e82b044cd56765dab4338251596416de03b1f9a05d7402429c29d",
+    "source": "https://repo.maven.apache.org/maven2/io/netty/netty-buffer/4.1.82.Final/netty-buffer-4.1.82.Final.jar"
+  },
+  "netty-common-4.1.82.Final.jar": {
+    "sha256": "d5923db1cc68b26baf5368f1f76ec2c6100d12db8406c6de00eb6dbc08052550",
+    "source": "https://repo.maven.apache.org/maven2/io/netty/netty-common/4.1.82.Final/netty-common-4.1.82.Final.jar"
+  },
+  "quickbuf-runtime-1.4.1-ysm.jar": {
+    "sha256": "a4521deb8bb246e7b23a9e384233d4e3b92ca586bc64e6eb3760db9ff5128838",
+    "source": "https://raw.githubusercontent.com/YesSteveModel/YesSteveModel/3ec7068136f9a6a07d0eb227d69b20b8bcc00d85/libs/quickbuf-runtime-1.4.1-ysm.jar"
+  },
+  "semaweave-engine-0.1.0-SNAPSHOT.jar": {
+    "sha256": "e731f9a74753459e166073ad474fba6b8bc6e5429755266d83a4b17e4291cda0",
+    "source": "https://raw.githubusercontent.com/YesSteveModel/YesSteveModel/3ec7068136f9a6a07d0eb227d69b20b8bcc00d85/libs/semaweave-engine-0.1.0-SNAPSHOT.jar"
+  }
+}

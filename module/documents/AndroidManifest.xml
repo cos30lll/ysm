@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.ysm.bedrock.documents" android:versionCode="1" android:versionName="0.1">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="29"/>
+    <application android:label="YSM 文档选择器" android:allowBackup="false" android:hasCode="true">
+        <activity android:name="org.ysm.bedrock.SystemDocumentActivity" android:exported="true"
+            android:configChanges="keyboardHidden|orientation|screenSize" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+    </application>
+</manifest>

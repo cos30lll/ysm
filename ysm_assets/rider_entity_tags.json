@@ -1,0 +1,99 @@
+{
+  "minecraft:arrows": [
+    "minecraft:arrow",
+    "minecraft:spectral_arrow"
+  ],
+  "minecraft:axolotl_always_hostiles": [
+    "minecraft:drowned",
+    "minecraft:elder_guardian",
+    "minecraft:guardian"
+  ],
+  "minecraft:axolotl_hunt_targets": [
+    "minecraft:cod",
+    "minecraft:glow_squid",
+    "minecraft:pufferfish",
+    "minecraft:salmon",
+    "minecraft:squid",
+    "minecraft:tadpole",
+    "minecraft:tropical_fish"
+  ],
+  "minecraft:beehive_inhabitors": [
+    "minecraft:bee"
+  ],
+  "minecraft:dismounts_underwater": [
+    "minecraft:camel",
+    "minecraft:chicken",
+    "minecraft:donkey",
+    "minecraft:horse",
+    "minecraft:llama",
+    "minecraft:mule",
+    "minecraft:pig",
+    "minecraft:ravager",
+    "minecraft:spider",
+    "minecraft:strider",
+    "minecraft:trader_llama",
+    "minecraft:zombie_horse"
+  ],
+  "minecraft:fall_damage_immune": [
+    "minecraft:allay",
+    "minecraft:bat",
+    "minecraft:bee",
+    "minecraft:blaze",
+    "minecraft:cat",
+    "minecraft:chicken",
+    "minecraft:ghast",
+    "minecraft:iron_golem",
+    "minecraft:magma_cube",
+    "minecraft:ocelot",
+    "minecraft:parrot",
+    "minecraft:phantom",
+    "minecraft:shulker",
+    "minecraft:snow_golem",
+    "minecraft:wither"
+  ],
+  "minecraft:freeze_hurts_extra_types": [
+    "minecraft:blaze",
+    "minecraft:magma_cube",
+    "minecraft:strider"
+  ],
+  "minecraft:freeze_immune_entity_types": [
+    "minecraft:polar_bear",
+    "minecraft:snow_golem",
+    "minecraft:stray",
+    "minecraft:wither"
+  ],
+  "minecraft:frog_food": [
+    "minecraft:magma_cube",
+    "minecraft:slime"
+  ],
+  "minecraft:impact_projectiles": [
+    "minecraft:arrow",
+    "minecraft:dragon_fireball",
+    "minecraft:egg",
+    "minecraft:fireball",
+    "minecraft:small_fireball",
+    "minecraft:snowball",
+    "minecraft:spectral_arrow",
+    "minecraft:trident",
+    "minecraft:wither_skull"
+  ],
+  "minecraft:powder_snow_walkable_mobs": [
+    "minecraft:endermite",
+    "minecraft:fox",
+    "minecraft:rabbit",
+    "minecraft:silverfish"
+  ],
+  "minecraft:raiders": [
+    "minecraft:evoker",
+    "minecraft:illusioner",
+    "minecraft:pillager",
+    "minecraft:ravager",
+    "minecraft:vindicator",
+    "minecraft:witch"
+  ],
+  "minecraft:skeletons": [
+    "minecraft:skeleton",
+    "minecraft:stray",
+    "minecraft:wither_skeleton"
+  ]
+}

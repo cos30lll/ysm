@@ -1,0 +1,10 @@
+allprojects {
+    plugins.withId('java') {
+        tasks.register('ysmAuthorCompileClasspath') {
+            doLast {
+                def entries = sourceSets.main.output.files + sourceSets.main.compileClasspath.files
+                file(System.getenv("YSM_AUTHOR_CP_FILE")).text = entries.collect { it.absolutePath }.join(File.pathSeparator)
+            }
+        }
+    }
+}

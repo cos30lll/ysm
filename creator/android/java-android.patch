@@ -1,0 +1,430 @@
+--- a/com/elfmcys/ysm/format/container/AssetContainerReader.java
++++ b/com/elfmcys/ysm/format/container/AssetContainerReader.java
+@@ -58,7 +58,7 @@
+             AssetContainerConstant.HEADER_SIZE);
+         var head = new byte[headLen];
+         reader.readFully(head);
+-        if (Arrays.compare(AssetContainerConstant.HEAD, head) != 0) {
++        if (!Arrays.equals(AssetContainerConstant.HEAD, head)) {
+             throw new UnsupportedEncodingException();
+         }
+ 
+--- a/com/elfmcys/ysm/format/container/AssetContainerWriter.java
++++ b/com/elfmcys/ysm/format/container/AssetContainerWriter.java
+@@ -12,7 +12,7 @@
+ import it.unimi.dsi.fastutil.shorts.Short2ReferenceMap;
+ import it.unimi.dsi.fastutil.shorts.Short2ReferenceMaps;
+ import it.unimi.dsi.fastutil.shorts.Short2ReferenceOpenHashMap;
+-import net.minecraft.util.StringUtil;
++
+ 
+ import java.io.ByteArrayOutputStream;
+ import java.io.IOException;
+@@ -88,7 +88,7 @@
+             if (decodeSize != 0) {
+                 throw new IllegalArgumentException("Uncompressed chunk data decode size must be 0");
+             }
+-            if (!StringUtil.isNullOrEmpty(encoding)) {
++            if (encoding != null && !encoding.isEmpty()) {
+                 throw new IllegalArgumentException("Uncompressed chunk data encoding must be null or empty");
+             }
+             encoding = "zstd";
+@@ -232,7 +232,7 @@
+         for (var i = 0; i < chunkList.size(); i++) {
+             var chunk = chunkList.get(i);
+             var alignSize = alignList.getInt(i);
+-            writeFully(output, ZERO.slice(0, alignSize));
++            writeFully(output, ZERO.duplicate().limit(alignSize).slice());
+             writeFully(output, chunk.buffer.nio());
+         }
+     }
+--- a/com/elfmcys/ysm/buffer/BorrowedNativeBuffer.java
++++ b/com/elfmcys/ysm/buffer/BorrowedNativeBuffer.java
+@@ -27,7 +27,7 @@
+     private BorrowedNativeBuffer(Object anchor, ByteBuffer data) {
+         this.anchor = Objects.requireNonNull(anchor);
+         this.data = data;
+-        address = PlatformDependent.directBufferAddress(data);
++        address = com.elfmcys.ysm.natives.buffer.NativeHeapBuffer.nDirectAddress(data);
+     }
+ 
+     /**
+@@ -56,7 +56,7 @@
+         if (!source.isDirect())
+             throw new IllegalArgumentException("Buffer is not direct");
+         Objects.checkFromIndexSize(index, size, source.limit());
+-        return new BorrowedNativeBuffer(anchor, source.slice(index, size).order(source.order()));
++        return new BorrowedNativeBuffer(anchor, source.duplicate().position(index).limit(index + size).slice().order(source.order()));
+     }
+ 
+     @Override
+--- a/com/elfmcys/ysm/util/CleanerUtil.java
++++ b/com/elfmcys/ysm/util/CleanerUtil.java
+@@ -1,17 +1,17 @@
+ package com.elfmcys.ysm.util;
+ 
+-import java.lang.ref.Cleaner;
++import org.ysm.creator.AndroidCleaner;
+ import java.util.function.BiConsumer;
+ import java.util.function.Consumer;
+ 
+ public class CleanerUtil {
+-    private static final Cleaner CLEANER = Cleaner.create();
++    private static final AndroidCleaner CLEANER = AndroidCleaner.create();
+ 
+-    public static <T> Cleaner.Cleanable ref(Object obj, T arg, Consumer<T> cleanAction) {
++    public static <T> AndroidCleaner.Cleanable ref(Object obj, T arg, Consumer<T> cleanAction) {
+         return CLEANER.register(obj, () -> cleanAction.accept(arg));
+     }
+ 
+-    public static <T0, T1> Cleaner.Cleanable ref(Object obj, T0 arg0, T1 arg1, BiConsumer<T0, T1> cleanAction) {
++    public static <T0, T1> AndroidCleaner.Cleanable ref(Object obj, T0 arg0, T1 arg1, BiConsumer<T0, T1> cleanAction) {
+         return CLEANER.register(obj, () -> cleanAction.accept(arg0, arg1));
+     }
+ }
+--- a/com/elfmcys/ysm/util/DirectoryAccess.java
++++ b/com/elfmcys/ysm/util/DirectoryAccess.java
+@@ -198,7 +198,7 @@
+     public List<String> names() throws IOException {
+         verify();
+         try (var children = Files.list(path)) {
+-            return children.map(p -> p.getFileName().toString()).toList();
++            return children.map(p -> p.getFileName().toString()).collect(java.util.stream.Collectors.toList());
+         }
+     }
+ 
+--- a/com/elfmcys/ysm/model/domain/Hash256.java
++++ b/com/elfmcys/ysm/model/domain/Hash256.java
+@@ -2,12 +2,12 @@
+ 
+ import com.elfmcys.ysm.natives.Blake3;
+ 
+-import java.util.HexFormat;
++
+ 
+ /** One immutable 256-bit hash value. Field names define its domain role. */
+ public final class Hash256 implements Comparable<Hash256> {
+     public static final int SIZE = Blake3.HASH_SIZE;
+-    private static final HexFormat HEX = HexFormat.of();
++
+ 
+     private final long word0;
+     private final long word1;
+@@ -35,9 +35,23 @@
+         if (value.length() != SIZE * 2) {
+             throw new IllegalArgumentException("Hash must contain exactly " + (SIZE * 2) + " hexadecimal characters");
+         }
+-        return new Hash256(HEX.parseHex(value));
++        return new Hash256(decodeBytes(value));
+     }
+ 
++    private static byte[] decodeBytes(String value) {
++        byte[] result = new byte[value.length() / 2];
++        for (int i=0; i<result.length; ++i) {
++            int high=Character.digit(value.charAt(2*i),16), low=Character.digit(value.charAt(2*i+1),16);
++            if (value.charAt(2*i) > 127 || value.charAt(2*i+1) > 127 || high<0 || low<0) throw new IllegalArgumentException("Invalid hexadecimal digest");
++            result[i]=(byte)((high<<4)|low);
++        }
++        return result;
++    }
++    private static String encodeBytes(byte[] values) {
++        StringBuilder result=new StringBuilder(values.length*2);
++        for(byte b:values) result.append(Character.forDigit((b & 255) >>> 4,16)).append(Character.forDigit(b & 15,16));
++        return result.toString();
++    }
+     public byte[] bytes() {
+         var result = new byte[SIZE];
+         writeLong(result, 0, word0);
+@@ -86,7 +100,7 @@
+     @Override
+     public String toString() {
+         if (text == null) {
+-            text = HEX.formatHex(bytes());
++            text = encodeBytes(bytes());
+         }
+         return text;
+     }
+--- a/com/elfmcys/ysm/natives/legacy/LegacyPayloadBuffer.java
++++ b/com/elfmcys/ysm/natives/legacy/LegacyPayloadBuffer.java
+@@ -26,7 +26,7 @@
+     @Override
+     public long ptr() {
+         owner.get();
+-        return PlatformDependent.directBufferAddress(data);
++        return com.elfmcys.ysm.natives.buffer.NativeHeapBuffer.nDirectAddress(data);
+     }
+ 
+     @Override
+--- a/com/elfmcys/ysm/model/storage/ManagedContainer.java
++++ b/com/elfmcys/ysm/model/storage/ManagedContainer.java
+@@ -312,7 +312,7 @@
+     private static void verifyChunks(Path file, ModelRepresentation representation) throws IOException {
+         var source = new FileChunkDataSource(file, expectedFileSize(representation.view()));
+         var chunks = representation.view().getFileView().getAssetView().getChunkTable().values().stream()
+-            .sorted(Comparator.comparingInt(AssetContainerView.ChunkInfo::offset)).toList();
++            .sorted(Comparator.comparingInt(AssetContainerView.ChunkInfo::offset)).collect(java.util.stream.Collectors.toList());
+         for (var chunk : chunks) {
+             if (chunk.type().equals(AssetContainerConstant.VERIFICATION_CHUNK_TYPE)) {
+                 continue;
+--- a/com/elfmcys/ysm/buffer/MappedFileBuffer.java
++++ b/com/elfmcys/ysm/buffer/MappedFileBuffer.java
+@@ -1,6 +1,6 @@
+ package com.elfmcys.ysm.buffer;
+ 
+-import com.elfmcys.ysm.util.UnsafeUtil;
++
+ import io.netty.util.internal.PlatformDependent;
+ import java.io.IOException;
+ import java.nio.ByteBuffer;
+@@ -18,7 +18,7 @@
+ 
+     @Override
+     public long ptr() {
+-        return PlatformDependent.directBufferAddress(mapped);
++        return com.elfmcys.ysm.natives.buffer.NativeHeapBuffer.nDirectAddress(mapped);
+     }
+ 
+     @Override
+@@ -33,6 +33,6 @@
+ 
+     @Override
+     public void close() {
+-        UnsafeUtil.getUnsafe().invokeCleaner(mapped);
++        // Android owns and releases this read-only mapping with its ByteBuffer.
+     }
+ }
+--- a/com/elfmcys/ysm/model/storage/ModelExporter.java
++++ b/com/elfmcys/ysm/model/storage/ModelExporter.java
+@@ -60,7 +60,7 @@
+         output = Objects.requireNonNull(output, "output").toAbsolutePath().normalize();
+         Files.createDirectories(output.getParent());
+         var temporary = output
+-            .resolveSibling(output.getFileName() + ".tmp-" + ProcessHandle.current().pid() + "-" + UUID.randomUUID());
++            .resolveSibling(output.getFileName() + ".tmp-" + android.os.Process.myPid() + "-" + UUID.randomUUID());
+         try {
+             write(source, preview, temporary, extra);
+             verify(source, preview, temporary);
+@@ -90,7 +90,7 @@
+                 .filter(chunk -> !chunk.type().equals(AssetContainerConstant.VERIFICATION_CHUNK_TYPE))
+                 .filter(chunk -> !chunk.type().equals(ModelFileConstant.MANIFEST_CHUNK_NAME))
+                 .filter(chunk -> preserveThumbnail || !chunk.type().equals(ModelFileConstant.THUMB_BUTTON_CHUNK_NAME))
+-                .sorted(Comparator.comparingInt(AssetContainerView.ChunkInfo::offset)).toList();
++                .sorted(Comparator.comparingInt(AssetContainerView.ChunkInfo::offset)).collect(java.util.stream.Collectors.toList());
+             for (var chunk : chunks) {
+                 writer.addStoredChunk(chunk, source.chunks().readStoredVerified(chunk, BufferType.ARRAY));
+             }
+--- a/com/elfmcys/ysm/format/schema/model/ModelFileWriter.java
++++ b/com/elfmcys/ysm/format/schema/model/ModelFileWriter.java
+@@ -1,6 +1,6 @@
+ package com.elfmcys.ysm.format.schema.model;
+ 
+-import com.elfmcys.ysm.YesSteveModel;
++
+ import com.elfmcys.ysm.buffer.NativeBuffer;
+ import com.elfmcys.ysm.buffer.SharedNativeBuffer;
+ import com.elfmcys.ysm.buffer.UniBuffer;
+@@ -13,23 +13,14 @@
+ import java.nio.ByteBuffer;
+ import java.nio.channels.WritableByteChannel;
+ import java.util.Objects;
+-import net.minecraftforge.fml.loading.moddiscovery.ModFileInfo;
++
+ 
+ public class ModelFileWriter extends AssetFileWriter {
+     public ModelFileWriter() {
+         setSchemaId(ModelFileConstant.SCHEMA_ID);
+         setProperty(ModelFileConstant.PROP_VERSION, ModelFileConstant.CURRENT_VERSION.toString());
+-        if (YesSteveModel.MOD != null) {
+-            var sign = ((ModFileInfo)YesSteveModel.MOD.getModInfo().getOwningFile()).getCodeSigningFingerprint()
+-                .orElse("(unsigned)");
+-            var modInfo = YesSteveModel.MOD.getModInfo();
+-            setProperty(ModelFileConstant.PROP_VENDOR, String.format("%s(%s) v%s", modInfo.getDisplayName(),
+-                modInfo.getModId(), modInfo.getVersion() != null ? modInfo.getVersion().toString() : "(unknown)"));
+-            setProperty(ModelFileConstant.PROP_SIGNATURE, sign);
+-        } else {
+-            setProperty(ModelFileConstant.PROP_VENDOR, "Yes Steve Model(" + YesSteveModel.MOD_ID + ") vdev");
+-            setProperty(ModelFileConstant.PROP_SIGNATURE, "(unsigned)");
+-        }
++        setProperty(ModelFileConstant.PROP_VENDOR, "YSM Bedrock");
++        setProperty(ModelFileConstant.PROP_SIGNATURE, "(unsigned)");
+     }
+ 
+     private ModelFileWriter(ModelFileWriter source) {
+--- a/com/elfmcys/ysm/format/parser/ModelHashCanonicalizer.java
++++ b/com/elfmcys/ysm/format/parser/ModelHashCanonicalizer.java
+@@ -106,8 +106,8 @@
+     private record RecordKey(byte[] role, byte[] path) implements Comparable<RecordKey> {
+         @Override
+         public int compareTo(RecordKey other) {
+-            var comparison = Arrays.compareUnsigned(role, other.role);
+-            return comparison != 0 ? comparison : Arrays.compareUnsigned(path, other.path);
++            var comparison = com.google.common.primitives.UnsignedBytes.lexicographicalComparator().compare(role, other.role);
++            return comparison != 0 ? comparison : com.google.common.primitives.UnsignedBytes.lexicographicalComparator().compare(path, other.path);
+         }
+     }
+ }
+--- a/com/elfmcys/ysm/natives/buffer/NativeHeapBuffer.java
++++ b/com/elfmcys/ysm/natives/buffer/NativeHeapBuffer.java
+@@ -39,7 +39,7 @@
+         var allocated = nAlloc(size, alignment);
+         if (allocated == null)
+             throw new OutOfMemoryError();
+-        base = PlatformDependent.directBufferAddress(allocated);
++        base = com.elfmcys.ysm.natives.buffer.NativeHeapBuffer.nDirectAddress(allocated);
+         try {
+             data = allocated.slice().order(ByteOrder.nativeOrder());
+         } catch (RuntimeException | Error failure) {
+@@ -63,7 +63,7 @@
+     public static NativeHeapBuffer adopt(ByteBuffer ownedMem) {
+         if (!ownedMem.isDirect())
+             throw new IllegalArgumentException("Buffer is not direct");
+-        var base = PlatformDependent.directBufferAddress(ownedMem);
++        var base = com.elfmcys.ysm.natives.buffer.NativeHeapBuffer.nDirectAddress(ownedMem);
+         ByteBuffer view;
+         try {
+             view = ownedMem.slice().order(ByteOrder.nativeOrder());
+@@ -86,7 +86,7 @@
+ 
+     @Override
+     public long ptr() {
+-        return PlatformDependent.directBufferAddress(data);
++        return com.elfmcys.ysm.natives.buffer.NativeHeapBuffer.nDirectAddress(data);
+     }
+ 
+     @Override
+@@ -105,6 +105,7 @@
+         nFree(base);
+     }
+ 
++    public static native long nDirectAddress(ByteBuffer data);
+     private static native ByteBuffer nAlloc(int size, int alignment);
+ 
+     private static native void nFree(long addr);
+--- a/com/elfmcys/ysm/natives/legacy/NativeLegacyProtocol.java
++++ b/com/elfmcys/ysm/natives/legacy/NativeLegacyProtocol.java
+@@ -144,7 +144,7 @@
+             if (left.capacity() == 0) {
+                 continue;
+             }
+-            long leftStart = PlatformDependent.directBufferAddress(left) + left.position();
++            long leftStart = com.elfmcys.ysm.natives.buffer.NativeHeapBuffer.nDirectAddress(left) + left.position();
+             long leftEnd = leftStart + Integer.toUnsignedLong(left.capacity());
+             if (Long.compareUnsigned(leftEnd, leftStart) < 0) {
+                 throw new ProtocolException("Legacy payload address overflow");
+@@ -154,7 +154,7 @@
+                 if (right.capacity() == 0) {
+                     continue;
+                 }
+-                long rightStart = PlatformDependent.directBufferAddress(right) + right.position();
++                long rightStart = com.elfmcys.ysm.natives.buffer.NativeHeapBuffer.nDirectAddress(right) + right.position();
+                 long rightEnd = rightStart + Integer.toUnsignedLong(right.capacity());
+                 if (Long.compareUnsigned(rightEnd, rightStart) < 0
+                     || Long.compareUnsigned(leftStart, rightEnd) < 0 && Long.compareUnsigned(rightStart, leftEnd) < 0) {
+--- a/com/elfmcys/ysm/buffer/NativeNioBuffer.java
++++ b/com/elfmcys/ysm/buffer/NativeNioBuffer.java
+@@ -18,7 +18,7 @@
+ 
+     @Override
+     public long ptr() {
+-        return PlatformDependent.directBufferAddress(data);
++        return com.elfmcys.ysm.natives.buffer.NativeHeapBuffer.nDirectAddress(data);
+     }
+ 
+     @Override
+--- a/com/elfmcys/ysm/natives/NativeObject.java
++++ b/com/elfmcys/ysm/natives/NativeObject.java
+@@ -3,7 +3,7 @@
+ import com.elfmcys.ysm.util.CleanerUtil;
+ import com.elfmcys.ysm.util.Closeable;
+ 
+-import java.lang.ref.Cleaner;
++import org.ysm.creator.AndroidCleaner;
+ import java.util.concurrent.atomic.AtomicBoolean;
+ import java.util.function.Function;
+ 
+@@ -23,7 +23,7 @@
+  */
+ public class NativeObject implements Closeable {
+     private final State state;
+-    private final Cleaner.Cleanable cleanable;
++    private final AndroidCleaner.Cleanable cleanable;
+ 
+     /**
+      * @param ptr an exclusively owned, live handle compatible with nDestroy; never an arbitrary address
+--- a/com/elfmcys/ysm/format/schema/model/RenderTargetChunkPlan.java
++++ b/com/elfmcys/ysm/format/schema/model/RenderTargetChunkPlan.java
+@@ -31,7 +31,7 @@
+             addBlob(descriptors, view, common.stringsBlobId());
+         for (var sound : view.getCommon().sounds().values())
+             add(descriptors, sound.chunkInfos().get(0));
+-        return descriptors.values().stream().sorted(Comparator.comparing(AssetContainerView.ChunkInfo::type)).toList();
++        return descriptors.values().stream().sorted(Comparator.comparing(AssetContainerView.ChunkInfo::type)).collect(java.util.stream.Collectors.toList());
+     }
+ 
+     private static void addBlob(Map<String, AssetContainerView.ChunkInfo> descriptors, ModelFileView view, int blobId)
+--- a/com/elfmcys/ysm/format/schema/file/ResidentChunkDataSource.java
++++ b/com/elfmcys/ysm/format/schema/file/ResidentChunkDataSource.java
+@@ -26,7 +26,7 @@
+     public static ResidentChunkDataSource copyOf(ChunkDataSource source, AssetContainerView view,
+         Set<String> retainedTypes) throws IOException {
+         var result = new LinkedHashMap<String, SharedArrayBuffer>();
+-        for (var type : retainedTypes.stream().sorted().toList()) {
++        for (var type : retainedTypes.stream().sorted().collect(java.util.stream.Collectors.toList())) {
+             var chunk = view.getChunkInfo(type);
+             if (chunk == null) {
+                 throw AssetLoadException.content("Resident chunk is missing: " + type);
+--- a/com/elfmcys/ysm/buffer/SharedArrayBuffer.java
++++ b/com/elfmcys/ysm/buffer/SharedArrayBuffer.java
+@@ -50,7 +50,7 @@
+     @Override
+     public ByteBuffer nio() {
+         var data = storage().nio();
+-        return data.slice(offset, size).order(data.order());
++        return data.duplicate().position(offset).limit(offset + size).slice().order(data.order());
+     }
+ 
+     @Override
+--- a/com/elfmcys/ysm/buffer/SharedNativeBuffer.java
++++ b/com/elfmcys/ysm/buffer/SharedNativeBuffer.java
+@@ -45,7 +45,7 @@
+     @Override
+     public ByteBuffer nio() {
+         var data = storage().nio();
+-        return data.slice(offset, size).order(data.order());
++        return data.duplicate().position(offset).limit(offset + size).slice().order(data.order());
+     }
+ 
+     @Override
+--- a/com/elfmcys/ysm/format/schema/model/views/SoundMedia.java
++++ b/com/elfmcys/ysm/format/schema/model/views/SoundMedia.java
+@@ -224,7 +224,7 @@
+     }
+ 
+     public List<AssetContainerView.ChunkInfo> chunkInfos() {
+-        return chunks.stream().map(SoundMedia::copyChunk).toList();
++        return chunks.stream().map(SoundMedia::copyChunk).collect(java.util.stream.Collectors.toList());
+     }
+ 
+     public Hash256 mediaIdentity() {
+--- a/com/elfmcys/ysm/format/parser/RawModelAssembler.java
++++ b/com/elfmcys/ysm/format/parser/RawModelAssembler.java
+@@ -253,16 +253,16 @@
+         throws IOException {
+         var projectileIndex = 0;
+         for (var model : sourceManifest.files.projectiles.list) {
+-            writeReplacedModel(manifest, model, "projectile/%04d".formatted(projectileIndex++),
++            writeReplacedModel(manifest, model, String.format("projectile/%04d", projectileIndex++),
+                 com.elfmcys.ysm.proto.mixel.manifest.asset.RenderTargetKind.PROJECTILE);
+         }
+         if (sourceManifest.files.arrow != null) {
+-            writeReplacedModel(manifest, sourceManifest.files.arrow, "projectile/%04d".formatted(projectileIndex),
++            writeReplacedModel(manifest, sourceManifest.files.arrow, String.format("projectile/%04d", projectileIndex),
+                 com.elfmcys.ysm.proto.mixel.manifest.asset.RenderTargetKind.PROJECTILE);
+         }
+         var vehicleIndex = 0;
+         for (var model : sourceManifest.files.vehicles.list) {
+-            writeReplacedModel(manifest, model, "vehicle/%04d".formatted(vehicleIndex++),
++            writeReplacedModel(manifest, model, String.format("vehicle/%04d", vehicleIndex++),
+                 com.elfmcys.ysm.proto.mixel.manifest.asset.RenderTargetKind.VEHICLE);
+         }
+     }

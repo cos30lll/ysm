@@ -1,0 +1,4 @@
+{
+    global: Java_org_ysm_bedrock_ModelActions_request; Java_org_ysm_bedrock_GameMenu_*; Java_org_ysm_bedrock_MenuPreviewPoses_renderPng; Java_org_ysm_bedrock_ResourceReload_*; Java_org_ysm_bedrock_ActorFormState_bind;
+    local: *;
+};

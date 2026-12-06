@@ -1,0 +1,16 @@
+[settings]
+os=Windows
+arch=x86_64
+compiler=gcc
+compiler.version=16
+compiler.libcxx=libstdc++11
+compiler.cppstd=23
+build_type=Release
+[conf]
+tools.build:jobs=4
+user.target:profile=windows-x64-author
+tools.cmake.cmaketoolchain:extra_variables={"CMAKE_CXX_SCAN_FOR_MODULES":"OFF"}
+dav1d/*:tools.cmake.cmaketoolchain:extra_variables={"CMAKE_CXX_SCAN_FOR_MODULES":"OFF","DAV1D_ENABLE_ASM":"OFF"}
+jpeg-turbo/*:tools.cmake.cmaketoolchain:extra_variables={"CMAKE_CXX_SCAN_FOR_MODULES":"OFF","WITH_SIMD":"OFF"}
+abseil/*:tools.build:cxxflags=["-DO_NONBLOCK=0"]
+svt-av1/*:tools.cmake.cmaketoolchain:extra_variables={"CMAKE_CXX_SCAN_FOR_MODULES":"OFF","COMPILE_C_ONLY":"ON"}

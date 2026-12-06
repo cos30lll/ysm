@@ -1,0 +1,13 @@
+diff --git a/modules/core/src/buffer.h b/modules/core/src/buffer.h
+index 3855549..327bce4 100644
+--- a/modules/core/src/buffer.h
++++ b/modules/core/src/buffer.h
+@@ -85,7 +85,7 @@ template <typename StrType>
+                                    std::string_view>
+ constexpr auto StrBuf(StrType&& str) {
+     if constexpr (std::is_same_v<std::remove_cvref_t<StrType>, const char*>) {
+-        return StrBuf(std::string_view(str));
++        return std::span<const Byte>(reinterpret_cast<const Byte*>(str), std::string_view(str).size());
+     } else {
+         static_assert(!std::is_same_v<std::string&&, decltype(str)>);
+         return std::span{
